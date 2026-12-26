@@ -41,6 +41,7 @@ jobs:
           node --check src/services/telegram-bot.js
           node --check src/services/client-workspaces.js
           node --check src/services/style-analysis.js
+          node --check src/services/groq-scene-analysis.js
           node -e "const fs=require('fs'); for (const file of ['public/index.html','public/project.html','public/editor.html','public/clients.html']) { const html=fs.readFileSync(file,'utf8'); for (const part of html.split('<script>').slice(1)) new Function(part.split('</script>')[0]); }"
       - name: Запустить тесты
         run: npm test
