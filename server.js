@@ -2,7 +2,6 @@
 require("dotenv").config();
 
 const express = require("express");
-const cors = require("cors");
 const multer = require("multer");
 const { execFile } = require("child_process");
 const fs = require("fs");
@@ -16,7 +15,15 @@ const renderJobs = new Map();
 
 const app = express();
 
-app.use(cors());
+app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    const localOrigin = /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i;
+    if (origin && !localOrigin.test(origin)) {
+        return res.status(403).json({ error: "Запрос отклонён: приложение доступно только с этого компьютера." });
+    }
+    next();
+});
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -523,7 +530,7 @@ app.get("/api/projects/:id/analysis/frames/:fileKey/:filename", (req, res) => {
 
 const PORT = process.env.PORT || 3001;
 
-app.listen(PORT, () => {
+app.listen(PORT, "127.0.0.1", () => {
     console.log("--------------------------------");
     console.log("DAZX VIDEO FACTORY");
     console.log("--------------------------------");
