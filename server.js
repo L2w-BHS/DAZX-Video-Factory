@@ -54,7 +54,8 @@ const telegramBot = createTelegramBot({
         const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
         return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
     },
-    runAutomaticWorkflow
+    runAutomaticWorkflow,
+    learnFromRevision: (project, note) => clientWorkspaces.learnFromRevision(STORAGE_DIR, project, note)
 });
 
 async function runAutomaticWorkflow(projectId, update = () => {}) {
