@@ -6,6 +6,7 @@ const path = require("node:path");
 const {
     getOrCreateDefaultWorkspace,
     createStyle,
+    learnFromRevision,
     createProjectFromClient
 } = require("../src/services/client-workspaces");
 const { readSettings } = require("../src/services/prompt-editor");
@@ -42,6 +43,7 @@ test("copies source media into a project and applies the explicitly selected sty
     });
     const project = createProjectFromClient(root, projects, workspace.id, { styleId: style.id });
     assert.equal(project.styleId, style.id);
+    assert.equal(project.styleProfile.name, style.name);
     assert.equal(project.files.length, 2);
     const projectPath = path.join(projects, project.id);
     const selection = JSON.parse(fs.readFileSync(path.join(projectPath, "media-selection.json"), "utf8"));
@@ -49,6 +51,11 @@ test("copies source media into a project and applies the explicitly selected sty
     const settings = readSettings(projectPath);
     assert.equal(settings.effects.warmth, 0.3);
     assert.equal(settings.effects.contrast, 1.1);
+    assert.equal(learnFromRevision(root, project, "Сделай первые кадры быстрее."), true);
+    const updatedWorkspace = getOrCreateDefaultWorkspace(root);
+    const updatedStyle = updatedWorkspace.styles.find(item => item.id === style.id);
+    assert.equal(updatedStyle.feedback.length, 1);
+    assert.match(updatedStyle.feedback[0].note, /быстрее/);
 
     const plainProject = createProjectFromClient(root, projects, workspace.id, { styleId: null });
     assert.equal(plainProject.styleId, null);
