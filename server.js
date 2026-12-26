@@ -15,6 +15,7 @@ const { renderProject } = require("./src/services/video-render");
 const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = require("./src/services/templates");
 const { transcribeProject, readSubtitles, buildTimelineSrt } = require("./src/services/subtitles");
 const { createTelegramBot } = require("./src/services/telegram-bot");
+const clientWorkspaces = require("./src/services/client-workspaces");
 const renderJobs = new Map();
 
 const app = express();
@@ -38,9 +39,12 @@ app.use((req, res, next) => {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
-const PROJECTS_DIR = path.join(__dirname, "storage", "projects");
+const STORAGE_DIR = path.join(__dirname, "storage");
+const PROJECTS_DIR = path.join(STORAGE_DIR, "projects");
+const CLIENTS_DIR = path.join(STORAGE_DIR, "clients");
 
 fs.mkdirSync(PROJECTS_DIR, { recursive: true });
+fs.mkdirSync(CLIENTS_DIR, { recursive: true });
 
 const telegramBot = createTelegramBot({ projectsDir: PROJECTS_DIR });
 
@@ -167,6 +171,37 @@ const upload = multer({
     }
 });
 
+const clientUpload = multer({
+    storage: multer.diskStorage({
+        destination: (req, file, callback) => {
+            try {
+                const section = req.params.section;
+                if (!["materials", "training"].includes(section)) {
+                    return callback(new Error("Неизвестный тип папки клиента."));
+                }
+                callback(null, clientWorkspaces.getClientFolder(STORAGE_DIR, req.params.id, section));
+            } catch (error) {
+                callback(error);
+            }
+        },
+        filename: (req, file, callback) => {
+            const original = path.basename(file.originalname).replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").slice(-150);
+            callback(null, Date.now() + "-" + crypto.randomUUID() + "-" + (original || "media"));
+        }
+    }),
+    limits: { fileSize: 1024 * 1024 * 500, files: 50 },
+    fileFilter: (req, file, callback) => {
+        const extension = path.extname(file.originalname).toLowerCase();
+        if (!clientWorkspaces.MEDIA_EXTENSIONS.has(extension)) {
+            return callback(new Error("Этот формат не поддерживается. Добавьте видео, фото или аудио."));
+        }
+        if (req.params.section === "training" && !clientWorkspaces.VISUAL_EXTENSIONS.has(extension)) {
+            return callback(new Error("Для папки обучения добавляйте готовые видео и скриншоты."));
+        }
+        callback(null, true);
+    }
+});
+
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "index.html"));
 });
@@ -184,6 +219,67 @@ app.get("/api/status", async (req, res) => {
         ai_model: process.env.GROQ_API_KEY ? (process.env.GROQ_MODEL || "qwen/qwen3.8-27b") : null,
         telegram: telegramBot.configured ? (process.env.TELEGRAM_CHAT_ID ? "connected" : "needs_chat_id") : "not_configured"
     });
+});
+
+
+app.get("/clients", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "clients.html"));
+});
+
+app.get("/api/clients", (req, res) => {
+    try { res.json(clientWorkspaces.listClients(STORAGE_DIR)); }
+    catch (error) { console.error(error); res.status(500).json({ error: "Не удалось загрузить клиентов." }); }
+});
+
+app.post("/api/clients", (req, res) => {
+    try { res.status(201).json(clientWorkspaces.createClient(STORAGE_DIR, req.body || {})); }
+    catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось создать клиента." }); }
+});
+
+app.get("/api/clients/:id", (req, res) => {
+    try {
+        const client = clientWorkspaces.getClient(STORAGE_DIR, req.params.id);
+        if (!client) return res.status(404).json({ error: "Клиент не найден." });
+        res.json(client);
+    } catch (error) { res.status(error.statusCode || 500).json({ error: error.message }); }
+});
+
+app.post("/api/clients/:id/:section", (req, res, next) => {
+    if (!clientWorkspaces.isValidClientId(req.params.id)) return res.status(400).json({ error: "Некорректный ID клиента." });
+    if (!["materials", "training"].includes(req.params.section)) return res.status(400).json({ error: "Неизвестная папка клиента." });
+    try {
+        if (!clientWorkspaces.getClient(STORAGE_DIR, req.params.id)) return res.status(404).json({ error: "Клиент не найден." });
+    } catch (error) { return res.status(error.statusCode || 500).json({ error: error.message }); }
+    clientUpload.array("files", 50)(req, res, error => {
+        if (error) return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "Файл слишком большой. Максимум 500 МБ." : error.message });
+        try {
+            res.status(201).json({
+                success: true,
+                uploaded: (req.files || []).map(file => ({ name: file.originalname, storedName: file.filename, size: file.size })),
+                client: clientWorkspaces.getClient(STORAGE_DIR, req.params.id)
+            });
+        } catch (saveError) { res.status(500).json({ error: "Файлы загружены, но не удалось обновить карточку клиента." }); }
+    });
+});
+
+app.post("/api/clients/:id/styles", (req, res) => {
+    try { res.status(201).json(clientWorkspaces.createStyle(STORAGE_DIR, req.params.id, req.body || {})); }
+    catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось сохранить стиль." }); }
+});
+
+app.put("/api/clients/:id/styles/:styleId", (req, res) => {
+    try {
+        const style = clientWorkspaces.updateStyle(STORAGE_DIR, req.params.id, req.params.styleId, req.body || {});
+        if (!style) return res.status(404).json({ error: "Стиль не найден." });
+        res.json(style);
+    } catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось обновить стиль." }); }
+});
+
+app.post("/api/clients/:id/projects", (req, res) => {
+    try {
+        const project = clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, req.params.id, req.body || {});
+        res.status(201).json(project);
+    } catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось создать проект из материалов клиента." }); }
 });
 
 app.get("/api/projects", (req, res) => {
