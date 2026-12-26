@@ -211,6 +211,7 @@ function fileKind(name){const ext=name.split(".").pop().toLowerCase();if(["mp4",
 function renderSelected(){const root=$("selected-files");root.innerHTML="";selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("upload-button").disabled=!selectedFiles.length;$("prepare-button").disabled=!hasSelectedVisuals();}
 function renderAllFiles(){
   const root=$("all-files");root.innerHTML="";
+  $("prepare-button").disabled=!hasSelectedVisuals();
   const query=($("asset-search")?.value||"").trim().toLowerCase();
   const filter=$("asset-filter")?.value||"all";
   const visible=projectFiles.filter(file=>(filter==="all"||fileKind(file.name)[0]===filter)&&(!query||file.name.toLowerCase().includes(query)));
