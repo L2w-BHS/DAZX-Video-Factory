@@ -616,6 +616,12 @@ app.get("/api/projects/:id/subtitles.srt", (req, res) => {
     if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
     const filename = path.join(PROJECTS_DIR, req.params.id, "analysis", "subtitles.srt");
     if (!fs.existsSync(filename)) return res.status(404).json({ error: "Файл субтитров ещё не создан" });
+    res.download(filename, "subtitles.srt");
+});
+app.get("/api/projects/:id/subtitles.srt", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const filename = path.join(PROJECTS_DIR, req.params.id, "analysis", "subtitles.srt");
+    if (!fs.existsSync(filename)) return res.status(404).json({ error: "Файл субтитров ещё не создан" });
     res.download(filename, "dazx-subtitles.srt");
 });
 
