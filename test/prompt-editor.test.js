@@ -8,7 +8,6 @@ test("editor settings have safe defaults", () => {
     assert.equal(settings.captions.fontSize, 38);
     assert.equal(settings.captions.fontFamily, "Arial");
     assert.equal(settings.captions.animation, "none");
-    assert.equal(settings.captions.animation, "none");
     assert.equal(settings.effects.contrast, 1);
     assert.equal(settings.audio.musicVolume, 0.16);
 });
@@ -22,6 +21,7 @@ test("editor settings clamp model output to supported ranges", () => {
     assert.equal(settings.captions.enabled, true);
     assert.equal(settings.captions.fontSize, 88);
     assert.equal(settings.captions.fontFamily, "Arial");
+    assert.equal(settings.captions.animation, "none");
     assert.equal(settings.captions.color, "#FFFFFF");
     assert.equal(settings.captions.position, "bottom");
     assert.equal(settings.captions.outlineWidth, 0);
