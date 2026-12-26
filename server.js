@@ -340,17 +340,36 @@ app.get("/api/projects/:id", (req, res) => {
         if (fs.existsSync(indexPath)) {
             try { fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
         }
+        const analysisPath = path.join(projectPath, "analysis", "analysis.json");
+        let analysisByFile = new Map();
+        if (fs.existsSync(analysisPath)) {
+            try {
+                const analysis = JSON.parse(fs.readFileSync(analysisPath, "utf8"));
+                analysisByFile = new Map((analysis.files || []).map(item => [item.filename, item]));
+            } catch (_) {}
+        }
         const files = fs.existsSync(filesPath)
             ? fs.readdirSync(filesPath, { withFileTypes: true })
                 .filter(item => item.isFile())
                 .map(item => {
                     const fullPath = path.join(filesPath, item.name);
                     const stat = fs.statSync(fullPath);
+                    const details = analysisByFile.get(item.name) || null;
                     return {
                         name: fileIndex[item.name] || item.name,
                         storedName: item.name,
                         size: stat.size,
                         modifiedAt: stat.mtime.toISOString(),
+                        mediaType: getMediaType(item.name),
+                        analysisStatus: details ? details.status : "not_analyzed",
+                        duration: details ? Number(details.duration || 0) : null,
+                        width: details && details.video ? details.video.width : null,
+                        height: details && details.video ? details.video.height : null,
+                        fps: details && details.video ? details.video.fps : null,
+                        videoCodec: details && details.video ? details.video.codec : null,
+                        audioCodec: details && details.audio ? details.audio.codec : null,
+                        frameCount: details ? Number(details.frameCount || 0) : 0,
+                        message: details ? details.message || null : null,
                         url: `/api/projects/${req.params.id}/files/${encodeURIComponent(item.name)}`
                     };
                 })
