@@ -51,6 +51,19 @@
     .progress-track{height:7px;border-radius:10px;background:#303030;overflow:hidden;margin-top:14px}
     .progress-fill{height:100%;width:0;background:linear-gradient(90deg,#d879a2,#f3b4cd,#d879a2);background-size:200% 100%;border-radius:10px;transition:width .5s ease;animation:shimmer 2s linear infinite}
     .progress-message{font-size:11px;color:var(--muted);margin-top:10px;min-height:17px}
+    .workflow-list{display:grid;gap:8px;margin-top:18px}
+    .workflow-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 11px;border:1px solid #303030;border-radius:8px;background:#1d1d1d;opacity:.62;transition:opacity .25s,border-color .25s,background .25s,transform .25s}
+    .workflow-item.active{opacity:1;border-color:#805269;background:#281e24;transform:translateX(2px)}
+    .workflow-item.done{opacity:1;border-color:#355343;background:#1b2820}
+    .workflow-item.error{opacity:1;border-color:#704040;background:#2b1c1c}
+    .workflow-icon{width:26px;height:26px;border:1px solid #4a4a4a;border-radius:50%;display:grid;place-items:center;color:var(--muted);font-size:11px;transition:all .25s}
+    .workflow-item.active .workflow-icon{background:var(--pink);border-color:var(--pink);color:#21151b;animation:breathe 1.6s infinite}
+    .workflow-item.done .workflow-icon{background:var(--green);border-color:var(--green);color:#102017}
+    .workflow-item.error .workflow-icon{background:#e58b8b;border-color:#e58b8b;color:#211}
+    .workflow-name{font-size:11px;font-weight:600}.workflow-description{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.45}
+    .workflow-state{font-size:10px;color:var(--muted);white-space:nowrap}.workflow-item.active .workflow-state{color:var(--pink)}.workflow-item.done .workflow-state{color:var(--green)}.workflow-item.error .workflow-state{color:#efa1a1}
+    .progress-card.failed .progress-fill{background:var(--red);animation:none}
+    .progress-card.failed .pulse{background:var(--red);animation:none}
     .pulse{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pink);margin-right:8px;animation:breathe 1.6s infinite}
     .clip-list{display:flex;flex-direction:column;gap:9px}.clip{display:grid;grid-template-columns:90px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px;background:#202020;border:1px solid #303030;border-radius:9px;animation:rise .35s ease both}
     .clip img{width:90px;height:58px;object-fit:cover;border-radius:6px;background:#111}.clip-placeholder{width:90px;height:58px;border-radius:6px;background:#30232a;display:grid;place-items:center;color:var(--pink)}
@@ -98,12 +111,12 @@
       <label class="dropzone" id="dropzone">
         <span class="drop-icon">↑</span>
         <strong>Перетащите файлы сюда</strong>
-        <span>или нажмите, чтобы выбрать на компьютере<br>Поддерживаются видео, фото и аудио · до 500 МБ на файл<br>Для автоматической сборки нужно хотя бы одно видео или фото</span>
+        <span>или нажмите, чтобы выбрать на компьютере<br>Видео, фотографии и музыка · до 500 МБ на файл<br>Добавьте несколько файлов или начните с одного видео</span>
         <input type="file" id="file-input" multiple accept="video/*,audio/*,image/*">
       </label>
       <div class="file-list" id="selected-files"></div>
       <div class="actions">
-        <button class="button" id="upload-button" disabled>Добавить материалы</button>
+        <button class="button" id="upload-button" disabled>Добавить выбранные файлы</button>
         <button class="button secondary" id="prepare-button" disabled>Подготовить ролик</button>
       </div>
       <p class="helper">Материалы остаются на вашем компьютере. Подготовка выполняется локально, без отправки видео в сторонние сервисы. Фотографии попадут в ролик как короткие кадры. Отдельные аудиофайлы пока сохраняются в проекте, но не используются как музыка.</p>
@@ -113,6 +126,11 @@
       <div class="progress-top"><div class="progress-title"><span class="pulse"></span><span id="progress-title">Подготавливаем материалы</span></div><div class="progress-percent" id="progress-percent">0%</div></div>
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <p class="progress-message" id="progress-message">Это может занять несколько минут — не закрывайте страницу.</p>
+      <div class="workflow-list" id="workflow-list" aria-live="polite">
+        <div class="workflow-item" data-work="1"><span class="workflow-icon">1</span><div><div class="workflow-name">Проверяем материалы</div><div class="workflow-description">Смотрим, какие файлы вы добавили, и подготавливаем их.</div></div><span class="workflow-state">Ожидает</span></div>
+        <div class="workflow-item" data-work="2"><span class="workflow-icon">2</span><div><div class="workflow-name">Находим подходящие моменты</div><div class="workflow-description">Размечаем видео и подготавливаем фотографии.</div></div><span class="workflow-state">Ожидает</span></div>
+        <div class="workflow-item" data-work="3"><span class="workflow-icon">3</span><div><div class="workflow-name">Составляем план ролика</div><div class="workflow-description">Собираем фрагменты в последовательность до двух минут.</div></div><span class="workflow-state">Ожидает</span></div>
+      </div>
     </section>
 
     <section class="card" id="review-card" style="display:none">
@@ -152,8 +170,10 @@ function formatSize(bytes){return bytes<1024*1024?(bytes/1024).toFixed(0)+" КБ
 function formatTime(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
 function notice(message,error=false){$("notice").textContent=message;$("notice").className=error?"notice error":"notice";$("notice").style.display="block";$("notice").scrollIntoView({behavior:"smooth",block:"nearest"});}
 function setStep(step){document.querySelectorAll(".step").forEach(node=>{const n=Number(node.dataset.step);node.classList.toggle("active",n===step);node.classList.toggle("done",n<step);node.querySelector(".step-number").textContent=n<step?"✓":String(n);});}
-function showProgress(title,message,percent=0){$("progress-card").style.display="block";$("progress-title").textContent=title;$("progress-message").textContent=message;$("progress-percent").textContent=percent+"%";$("progress-fill").style.width=percent+"%";}
+function showProgress(title,message,percent=0){$("progress-card").style.display="block";$("progress-card").classList.remove("failed");$("progress-title").textContent=title;$("progress-message").textContent=message;$("progress-percent").textContent=percent+"%";$("progress-fill").style.width=percent+"%";}
 function hideProgress(){$("progress-card").style.display="none";}
+function resetWorkflow(){document.querySelectorAll(".workflow-item").forEach((item,index)=>{item.className="workflow-item";item.querySelector(".workflow-icon").textContent=String(index+1);item.querySelector(".workflow-state").textContent="Ожидает";});}
+function setWorkflowStage(number,state){const item=document.querySelector('.workflow-item[data-work="'+number+'"]');if(!item)return;item.className="workflow-item "+state;item.querySelector(".workflow-icon").textContent=state==="done"?"✓":state==="error"?"!":String(number);item.querySelector(".workflow-state").textContent=state==="done"?"Готово":state==="active"?"Выполняется":state==="error"?"Не удалось":"Ожидает";}
 function fileKind(name){const ext=name.split(".").pop().toLowerCase();if(["mp4","mov","mkv","avi","webm","m4v","mpeg","mpg"].includes(ext))return["Видео","▶"];if(["mp3","wav","m4a","aac","ogg","flac","opus"].includes(ext))return["Аудио","♫"];if(["jpg","jpeg","png","webp","gif","bmp","tiff","avif"].includes(ext))return["Фото","▧"];return["Файл","▤"];}
 function renderSelected(){const root=$("selected-files");root.innerHTML="";selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("upload-button").disabled=!selectedFiles.length;$("prepare-button").disabled=projectFiles.length===0;}
 function renderAllFiles(){const root=$("all-files");root.innerHTML="";if(!projectFiles.length){root.innerHTML='<div class="empty">Пока нет загруженных материалов.</div>';return;}projectFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("file-count").textContent=projectFiles.length+" "+(projectFiles.length===1?"файл":projectFiles.length<5?"файла":"файлов");$("prepare-button").disabled=!projectFiles.some(f=>["Видео","Фото"].includes(fileKind(f.name)[0]));}
@@ -170,7 +190,45 @@ $("music-select").addEventListener("change",()=>{if(currentDraft)currentDraft.mu
 $("back-review-button").addEventListener("click",()=>{$("review-card").scrollIntoView({behavior:"smooth"});});
 async function uploadFiles(){if(!selectedFiles.length)return;const button=$("upload-button");button.disabled=true;button.textContent="Загружаем…";const form=new FormData();selectedFiles.forEach(file=>form.append("files",file));try{const response=await fetch(api+"/upload",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось загрузить файлы");selectedFiles=[];$("file-input").value="";$("selected-files").innerHTML="";$("review-card").style.display="none";$("result-card").style.display="none";setStep(1);await loadProject();notice("Материалы добавлены. Теперь можно подготовить ролик.");}catch(error){notice(error.message,true);}finally{button.textContent="Добавить материалы";button.disabled=!selectedFiles.length;}}
 async function postStep(path,title,message,percent){showProgress(title,message,percent);const response=await fetch(api+path,{method:"POST"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось выполнить подготовку");return data;}
-async function prepareProject(){const button=$("prepare-button");button.disabled=true;setStep(2);$("review-card").style.display="none";$("result-card").style.display="none";try{showProgress("Шаг 1 из 3 · Проверяем материалы","Проверяем файлы и подготавливаем кадры для монтажа…",8);await postStep("/analyze","Шаг 1 из 3 · Проверяем материалы","Подготавливаем ваши файлы…",22);showProgress("Шаг 2 из 3 · Находим удачные моменты","Анализируем видео и подготавливаем фотографии…",48);await postStep("/ai-scenes","Шаг 2 из 3 · Находим удачные моменты","Ищем подходящие фрагменты…",68);showProgress("Шаг 3 из 3 · Составляем план","Выбираем фрагменты и собираем последовательность…",84);const draft=await postStep("/draft","Шаг 3 из 3 · Составляем план","Почти готово…",94);currentDraft=draft;renderDraft(draft);hideProgress();setStep(3);$("review-card").style.display="block";$("review-card").scrollIntoView({behavior:"smooth",block:"start"});notice("Черновик готов. Посмотрите выбранные фрагменты, затем нажмите «Создать видео».");}catch(error){hideProgress();setStep(1);notice(error.message,true);}finally{button.disabled=!projectFiles.some(f=>["Видео","Фото"].includes(fileKind(f.name)[0]));}}
+async function prepareProject(){
+  const button=$("prepare-button");
+  button.disabled=true;
+  setStep(2);
+  resetWorkflow();
+  $("review-card").style.display="none";
+  $("result-card").style.display="none";
+  try{
+    setWorkflowStage(1,"active");
+    showProgress("Шаг 1 из 3 · Проверяем материалы","Подготавливаем ваши файлы для монтажа…",8);
+    await postStep("/analyze");
+    setWorkflowStage(1,"done");
+    setWorkflowStage(2,"active");
+    showProgress("Шаг 2 из 3 · Находим подходящие моменты","Ищем смены сцен и подготавливаем фотографии…",42);
+    await postStep("/ai-scenes");
+    setWorkflowStage(2,"done");
+    setWorkflowStage(3,"active");
+    showProgress("Шаг 3 из 3 · Составляем план","Выбираем фрагменты и расставляем их по порядку…",78);
+    const draft=await postStep("/draft");
+    currentDraft=draft;
+    renderDraft(draft);
+    setWorkflowStage(3,"done");
+    showProgress("План готов","Теперь можно посмотреть выбранные фрагменты и создать видео.",100);
+    setStep(3);
+    $("review-card").style.display="block";
+    $("review-card").scrollIntoView({behavior:"smooth",block:"start"});
+    notice("Черновик готов. Проверьте фрагменты — затем нажмите «Создать видео».");
+  }catch(error){
+    const active=document.querySelector(".workflow-item.active");
+    if(active)setWorkflowStage(Number(active.dataset.work),"error");
+    $("progress-card").classList.add("failed");
+    $("progress-title").textContent="Не удалось подготовить ролик";
+    $("progress-message").textContent="Исправьте проблему и попробуйте ещё раз. Ваши исходные файлы останутся на месте.";
+    setStep(1);
+    notice(error.message,true);
+  }finally{
+    button.disabled=!projectFiles.some(f=>["Видео","Фото"].includes(fileKind(f.name)[0]));
+  }
+}
 function populateMusicOptions(selected=""){const select=$("music-select");select.innerHTML='<option value="">Не добавлять музыку</option>';projectFiles.filter(file=>fileKind(file.name)[0]==="Аудио").forEach(file=>{const option=document.createElement("option");option.value=file.storedName||file.name;option.textContent=file.name;select.append(option);});select.value=selected||"";}
 function renderDraft(data){populateMusicOptions(data.musicFilename||"");const clips=data.clips||[];$("clip-count").textContent=clips.length+" фрагментов";$("draft-time").textContent=formatTime(data.totalDuration);$("render-button").disabled=!clips.length;const root=$("clip-list");root.innerHTML="";clips.forEach((clip,index)=>{const row=document.createElement("div");row.className="clip";row.style.animationDelay=Math.min(index*35,350)+"ms";if(clip.previewUrl){const img=document.createElement("img");img.src=clip.previewUrl;img.alt="Кадр из видео";img.loading="lazy";row.append(img);}else{const placeholder=document.createElement("div");placeholder.className="clip-placeholder";placeholder.textContent="▶";row.append(placeholder);}const info=document.createElement("div");const name=document.createElement("div");name.className="clip-name";name.textContent=clip.displayName||clip.filename;const time=document.createElement("div");time.className="clip-time";time.textContent=formatTime(clip.startTime)+" — "+formatTime(clip.endTime);info.append(name,time);const duration=document.createElement("div");duration.className="clip-duration";duration.textContent=formatTime(clip.duration);const controls=document.createElement("div");controls.className="clip-controls";const up=document.createElement("button");up.className="clip-control";up.textContent="↑";up.title="Переместить выше";up.setAttribute("aria-label","Переместить фрагмент выше");up.disabled=index===0;up.addEventListener("click",()=>moveClip(index,-1));const down=document.createElement("button");down.className="clip-control";down.textContent="↓";down.title="Переместить ниже";down.setAttribute("aria-label","Переместить фрагмент ниже");down.disabled=index===clips.length-1;down.addEventListener("click",()=>moveClip(index,1));const remove=document.createElement("button");remove.className="clip-control";remove.textContent="Убрать";remove.title="Убрать фрагмент из ролика";remove.addEventListener("click",()=>removeClip(index));controls.append(up,down,remove);row.append(info,duration,controls);root.append(row);});}
 function refreshDraft(){currentDraft.clips=currentDraft.clips.map((clip,index)=>({...clip,order:index+1}));currentDraft.totalDuration=Number(currentDraft.clips.reduce((sum,clip)=>sum+Number(clip.duration),0).toFixed(2));renderDraft(currentDraft);}
