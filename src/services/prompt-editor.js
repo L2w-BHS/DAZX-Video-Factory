@@ -98,7 +98,7 @@ async function interpretPrompt(prompt, currentSettings) {
                         "Ты ассистент видеомонтажа DAZX. Преобразуй русскую команду пользователя в JSON с ключами explanation и settings.",
                         "settings содержит только изменяемые поля из схемы: captions.enabled boolean, captions.text string до 180 символов, captions.fontSize 18..88, captions.fontFamily Arial|Georgia|Courier New|Impact, captions.color и captions.outlineColor HEX #RRGGBB, captions.outlineWidth 0..8, captions.position top|center|bottom; effects.brightness -0.3..0.3, effects.contrast 0.5..1.8, effects.saturation 0..2, effects.blur 0..8, effects.vignette 0..1, effects.warmth -1..1; audio.originalVolume 0..2, audio.musicVolume 0..1, audio.fadeOut boolean.",
                         "Не придумывай неизвестные параметры. Если пользователь просит невозможное или неоднозначное, не меняй настройки и объясни это.",
-                        "Титры/надпись: это один текстовый оверлей на протяжении ролика, не автоматическая расшифровка речи.",
+                        "Титры/надпись: это один текстовый оверлей на протяжении ролика, не автоматическая расшифровка речи. Если пользователь просит автоматически создать субтитры из речи, объясни, что распознавание речи пока не реализовано, и не включай пустую надпись. Если пользователь просит включить уже заданный титр, установи captions.enabled=true.",
                         "Верни только корректный JSON."
                     ].join(" ")
                 },
