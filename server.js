@@ -8,7 +8,7 @@ const { execFile } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { analyzeProject } = require("./src/services/media-analysis");
+const { analyzeProject, getMediaType } = require("./src/services/media-analysis");
 const { analyzeProjectLocally } = require("./src/services/local-scene-analysis");
 const { buildDraft } = require("./src/services/draft-builder");
 const { renderProject } = require("./src/services/video-render");
@@ -113,6 +113,12 @@ const upload = multer({
     limits: {
         fileSize: 1024 * 1024 * 500,
         files: 30
+    },
+    fileFilter: (req, file, callback) => {
+        if (!getMediaType(file.originalname)) {
+            return callback(new Error("Этот формат пока не поддерживается. Добавьте видео, фото или аудио."));
+        }
+        callback(null, true);
     }
 });
 
@@ -222,6 +228,14 @@ app.post(
         });
     },
     (req, res) => {
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        const indexPath = path.join(projectPath, "files-index.json");
+        let fileIndex = {};
+        if (fs.existsSync(indexPath)) {
+            try { fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
+        }
+        req.files.forEach(file => { fileIndex[file.filename] = file.originalname; });
+        fs.writeFileSync(indexPath, JSON.stringify(fileIndex, null, 2), "utf8");
         res.status(201).json({
             success: true,
             files: req.files.map(file => ({
@@ -250,6 +264,11 @@ app.get("/api/projects/:id", (req, res) => {
 
         const project = JSON.parse(fs.readFileSync(infoPath, "utf8"));
         const filesPath = path.join(projectPath, "files");
+        const indexPath = path.join(projectPath, "files-index.json");
+        let fileIndex = {};
+        if (fs.existsSync(indexPath)) {
+            try { fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
+        }
         const files = fs.existsSync(filesPath)
             ? fs.readdirSync(filesPath, { withFileTypes: true })
                 .filter(item => item.isFile())
@@ -257,7 +276,8 @@ app.get("/api/projects/:id", (req, res) => {
                     const fullPath = path.join(filesPath, item.name);
                     const stat = fs.statSync(fullPath);
                     return {
-                        name: item.name,
+                        name: fileIndex[item.name] || item.name,
+                        storedName: item.name,
                         size: stat.size,
                         modifiedAt: stat.mtime.toISOString(),
                         url: `/api/projects/${req.params.id}/files/${encodeURIComponent(item.name)}`
