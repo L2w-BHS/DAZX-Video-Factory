@@ -28,6 +28,11 @@ function buildDraft(projectPath, projectId) {
     }
 
     const source = JSON.parse(fs.readFileSync(scenesPath, "utf8"));
+    const mediaAnalysisPath = path.join(analysisDir, "analysis.json");
+    const mediaAnalysis = fs.existsSync(mediaAnalysisPath)
+        ? JSON.parse(fs.readFileSync(mediaAnalysisPath, "utf8"))
+        : { files: [] };
+    const framesByFile = new Map((mediaAnalysis.files || []).map(item => [item.filename, item.frames || []]));
     const indexPath = path.join(projectPath, "files-index.json");
     let fileIndex = {};
     if (fs.existsSync(indexPath)) {
@@ -49,6 +54,11 @@ function buildDraft(projectPath, projectId) {
                 const duration = Math.min(SHOT_SECONDS, sourceEnd - offset);
                 if (duration < 1.2) continue;
                 const startTime = clamp(offset, sourceStart, sourceEnd - duration);
+                const midpoint = startTime + duration / 2;
+                const frames = framesByFile.get(video.filename) || [];
+                const nearest = frames.reduce((best, frame) =>
+                    !best || Math.abs(Number(frame.time) - midpoint) < Math.abs(Number(best.time) - midpoint)
+                        ? frame : best, null);
                 candidates.push({
                     filename: video.filename,
                     displayName: fileIndex[video.filename] || video.filename,
@@ -56,7 +66,7 @@ function buildDraft(projectPath, projectId) {
                     endTime: Number((startTime + duration).toFixed(2)),
                     duration: Number(duration.toFixed(2)),
                     score: Number((score - Math.abs(duration - 5) * 2).toFixed(1)),
-                    previewUrl: scene.previewUrl || null
+                    previewUrl: nearest ? nearest.url : scene.previewUrl || null
                 });
             }
         }
