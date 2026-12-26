@@ -803,12 +803,39 @@ app.post("/api/projects/:id/render", (req, res) => {
             const next = { ...initial, ...update, status: update.status === "completed" ? "completed" : "processing" };
             renderJobs.set(req.params.id, next);
             fs.writeFileSync(statusPath, JSON.stringify(next, null, 2), "utf8");
-        }).then(result => {
-            renderJobs.set(req.params.id, result);
+        }).then(async result => {
+            const completed = {
+                ...result,
+                telegramStatus: telegramBot.configured ? "sending" : "not_configured",
+                telegramMessage: telegramBot.configured
+                    ? "Экспорт завершён. Отправляем файл в Telegram…"
+                    : "Экспорт завершён. Telegram-бот не настроен."
+            };
+            renderJobs.set(req.params.id, completed);
+            fs.writeFileSync(statusPath, JSON.stringify(completed, null, 2), "utf8");
+
             if (telegramBot.configured) {
-                telegramBot.notifyRenderCompleted(req.params.id, result).catch(error => {
+                try {
+                    const sent = await telegramBot.notifyRenderCompleted(req.params.id, result);
+                    const finalStatus = {
+                        ...completed,
+                        telegramStatus: sent ? "sent" : "not_sent",
+                        telegramMessage: sent
+                            ? "Видео успешно отправлено в Telegram."
+                            : "Видео не отправлено: проверьте TELEGRAM_CHAT_ID и лимит размера файла."
+                    };
+                    renderJobs.set(req.params.id, finalStatus);
+                    fs.writeFileSync(statusPath, JSON.stringify(finalStatus, null, 2), "utf8");
+                } catch (error) {
+                    const failedStatus = {
+                        ...completed,
+                        telegramStatus: "error",
+                        telegramMessage: "Не удалось отправить видео в Telegram: " + error.message
+                    };
+                    renderJobs.set(req.params.id, failedStatus);
+                    fs.writeFileSync(statusPath, JSON.stringify(failedStatus, null, 2), "utf8");
                     console.error("[Telegram] Не удалось отправить готовый ролик:", error.message);
-                });
+                }
             }
         }).catch(error => {
             const failed = {
