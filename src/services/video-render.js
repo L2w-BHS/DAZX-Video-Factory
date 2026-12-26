@@ -290,4 +290,4 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     }
 }
 
-module.exports = { renderProject };
+module.exports = { renderProject, makeClipSrt };
