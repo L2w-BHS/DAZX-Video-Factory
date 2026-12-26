@@ -46,6 +46,8 @@
     .details{display:flex;flex-direction:column;gap:15px}.detail{padding-bottom:14px;border-bottom:1px solid var(--border)}.detail:last-child{border:0;padding:0}
     .detail strong{display:block;font-size:12px;font-weight:550;margin-top:6px;overflow-wrap:anywhere}
     .status{display:inline-flex;align-items:center;gap:7px;color:var(--green);font-size:11px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+    .analysis-panel{margin-top:16px}.analysis-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:16px}.analysis-tile{background:#202020;border:1px solid #303030;border-radius:7px;padding:12px}.analysis-tile strong{display:block;font-size:19px;margin-top:6px}.analysis-item{padding:14px 0;border-top:1px solid var(--border)}.analysis-item:first-child{border-top:0}.analysis-item-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.analysis-item-title{font-size:12px;font-weight:600;overflow-wrap:anywhere}.analysis-meta{color:var(--muted);font-size:10px;margin-top:6px;line-height:1.6}.frames{display:flex;gap:8px;overflow-x:auto;margin-top:11px}.frames img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#090909;border:1px solid var(--border)}.analysis-empty{color:var(--muted);font-size:11px;line-height:1.6}
+    @media(max-width:600px){.analysis-summary{grid-template-columns:repeat(2,1fr)}}
     @media(max-width:760px){.shell{padding:0 16px 40px}.grid{grid-template-columns:1fr}.heading{flex-direction:column}.stats{gap:8px}.stat{padding:13px}.value{font-size:18px}.file{align-items:flex-start;flex-direction:column}.file-actions{align-self:flex-end}}
   </style>
 </head>
@@ -84,7 +86,7 @@
         <div class="details">
           <div class="detail"><span class="label">Название</span><strong id="detail-name">—</strong></div>
           <div class="detail"><span class="label">Дата создания</span><strong id="detail-date">—</strong></div>
-          <div class="detail"><span class="label">Подготовка к монтажу</span><strong>Материалы можно загрузить и просмотреть. План монтажа появится после подключения ИИ.</strong></div>
+          <div class="detail"><span class="label">Подготовка к монтажу</span><strong>Сначала проверим файлы и подготовим кадры для будущего плана монтажа.</strong></div>
         </div>
         <label class="upload">
           <strong>＋ Выбрать файлы</strong>
@@ -93,8 +95,13 @@
         </label>
         <div class="selected" id="selected">Файлы не выбраны.</div>
         <button class="button" id="upload-button" style="width:100%;margin-top:14px" disabled onclick="uploadFiles()">Загрузить материалы</button>
+        <button class="button secondary" id="analyze-button" style="width:100%;margin-top:9px" onclick="analyzeMaterials()">Анализировать материалы</button>
       </aside>
     </div>
+    <section class="panel analysis-panel" id="analysis-panel" style="display:none">
+      <div class="panel-head"><h2>Результаты анализа</h2><span class="muted" id="analysis-date"></span></div>
+      <div id="analysis-content"></div>
+    </section>
   </div>
 
 <script>
@@ -102,6 +109,11 @@ const projectId = location.pathname.split("/").filter(Boolean).pop();
 let selectedFiles = [];
 let project = null;
 
+function formatDuration(seconds) {
+  if(!seconds)return "—";
+  const total=Math.round(seconds);const hours=Math.floor(total/3600);const minutes=Math.floor((total%3600)/60);const secs=total%60;
+  return hours ? hours+" ч "+minutes+" мин" : minutes ? minutes+" мин "+secs+" сек" : secs+" сек";
+}
 function formatDate(value) {
   if (!value) return "—";
   return new Date(value).toLocaleString("ru-RU", {day:"numeric",month:"long",year:"numeric"});
@@ -138,6 +150,7 @@ async function loadProject() {
     document.getElementById("file-count").textContent=data.files.length;
     document.getElementById("list-count").textContent=data.files.length+" файлов";
     renderFiles(data.files);
+    loadAnalysis();
   } catch(error) {
     document.getElementById("project-name").textContent="Не удалось открыть проект";
     document.getElementById("project-date").textContent="";
@@ -189,6 +202,53 @@ input.addEventListener("change",()=>{
     : "Файлы не выбраны.";
   document.getElementById("upload-button").disabled=!selectedFiles.length;
 });
+async function loadAnalysis() {
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/analysis");
+    if(!response.ok)return;
+    const data=await response.json();
+    renderAnalysis(data);
+  } catch(error) { console.warn("Не удалось загрузить результаты анализа",error); }
+}
+function renderAnalysis(data) {
+  const panel=document.getElementById("analysis-panel");
+  const root=document.getElementById("analysis-content");
+  panel.style.display="block";root.innerHTML="";
+  document.getElementById("analysis-date").textContent="Проверено "+formatDate(data.analyzedAt);
+  const summary=data.summary||{};
+  const tiles=[["Файлов",summary.totalFiles||0],["Видео",summary.videos||0],["Фото",summary.images||0],["Аудио",summary.audio||0]];
+  const grid=document.createElement("div");grid.className="analysis-summary";
+  tiles.forEach(([label,value])=>{const tile=document.createElement("div");tile.className="analysis-tile";const caption=document.createElement("span");caption.className="label";caption.textContent=label;const number=document.createElement("strong");number.textContent=value;tile.append(caption,number);grid.append(tile);});
+  root.append(grid);
+  const duration=document.createElement("div");duration.className="analysis-meta";duration.textContent="Общая длительность видео и аудио: "+formatDuration(summary.totalDuration);root.append(duration);
+  (data.files||[]).forEach(item=>{
+    const row=document.createElement("div");row.className="analysis-item";
+    const head=document.createElement("div");head.className="analysis-item-head";
+    const title=document.createElement("div");title.className="analysis-item-title";title.textContent=item.filename;
+    const status=document.createElement("span");status.className="muted";status.textContent=item.status==="ready"?"Готово":item.status==="skipped"?"Пропущен":"Не удалось прочитать";
+    head.append(title,status);row.append(head);
+    const details=[];
+    if(item.duration)details.push("Длительность: "+formatDuration(item.duration));
+    if(item.video&&item.video.width)details.push(item.video.width+" × "+item.video.height);
+    if(item.video&&item.video.fps)details.push("FPS: "+item.video.fps);
+    if(item.audio&&item.audio.codec)details.push("Звук: "+item.audio.codec);
+    if(item.message)details.push(item.message);
+    const meta=document.createElement("div");meta.className="analysis-meta";meta.textContent=details.join(" · ")||"Основные данные файла получены.";row.append(meta);
+    if(item.frames&&item.frames.length){const frames=document.createElement("div");frames.className="frames";item.frames.forEach(url=>{const image=document.createElement("img");image.src=url;image.alt="Кадр из видео";image.loading="lazy";frames.append(image);});row.append(frames);}
+    root.append(row);
+  });
+}
+async function analyzeMaterials() {
+  const button=document.getElementById("analyze-button");
+  button.disabled=true;button.textContent="Анализируем…";
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/analyze",{method:"POST"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Не удалось выполнить анализ");
+    renderAnalysis(data);showNotice("Готово! Материалы проверены, кадры из видео подготовлены.");
+  } catch(error) { showNotice(error.message,true); }
+  finally {button.disabled=false;button.textContent="Анализировать материалы";}
+}
 async function uploadFiles() {
   if(!selectedFiles.length)return;
   const button=document.getElementById("upload-button");
