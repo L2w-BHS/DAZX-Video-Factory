@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = require("../src/services/templates");
-const { segmentsToSrt, formatSrtTime } = require("../src/services/subtitles");
+const { segmentsToSrt, buildTimelineSrt, formatSrtTime } = require("../src/services/subtitles");
 const { makeClipSrt } = require("../src/services/video-render");
 
 test("built-in editing templates are available", () => {
@@ -57,4 +57,19 @@ test("subtitle timing is clipped to the selected source range and reset for each
     assert.match(srt, /00:00:01,800 --> 00:00:02,000/);
     assert.match(srt, /После/);
     assert.doesNotMatch(srt, /До|Чужой/);
+});
+
+test("timeline SRT follows clip order and trims source timestamps", () => {
+    const words = [
+        { filename: "a.mp4", start: 5.1, end: 5.4, text: "Первый" },
+        { filename: "a.mp4", start: 5.5, end: 5.8, text: "клип" },
+        { filename: "b.mp4", start: 1.1, end: 1.4, text: "Второй" }
+    ];
+    const srt = buildTimelineSrt(words, [
+        { filename: "a.mp4", startTime: 5, endTime: 6 },
+        { filename: "b.mp4", startTime: 1, endTime: 2 }
+    ]);
+    assert.match(srt, /00:00:00,100 --> 00:00:00,800/);
+    assert.match(srt, /00:00:01,100 --> 00:00:01,400/);
+    assert.ok(srt.indexOf("Первый клип") < srt.indexOf("Второй"));
 });
