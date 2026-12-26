@@ -17,7 +17,7 @@ const app = express();
 
 app.use((req, res, next) => {
     const origin = req.headers.origin;
-    const localOrigin = /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i;
+    const localOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
     if (origin && !localOrigin.test(origin)) {
         return res.status(403).json({ error: "Запрос отклонён: приложение доступно только с этого компьютера." });
     }
