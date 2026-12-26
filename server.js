@@ -14,6 +14,7 @@ const { readSettings, saveSettings, normalizeSettings, interpretPrompt } = requi
 const { renderProject } = require("./src/services/video-render");
 const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = require("./src/services/templates");
 const { transcribeProject, readSubtitles, buildTimelineSrt } = require("./src/services/subtitles");
+const { createTelegramBot } = require("./src/services/telegram-bot");
 const renderJobs = new Map();
 
 const app = express();
