@@ -323,6 +323,94 @@ function createTelegramBot(options = {}) {
         }
     }
 
+    const renderStatusMessages = new Map();
+    let statusScanRunning = false;
+
+    async function updateRenderStatusMessage(projectId, text) {
+        if (!allowedChatIds.size || !isValidProjectId(projectId)) return;
+        const chatId = allowedChatIds.values().next().value;
+        const current = renderStatusMessages.get(projectId);
+
+        if (!current) {
+            const message = await sendMessage(chatId, text);
+            renderStatusMessages.set(projectId, {
+                chatId: String(chatId),
+                messageId: message.message_id,
+                text
+            });
+            return;
+        }
+
+        if (current.text === text) return;
+        try {
+            await call("editMessageText", {
+                chat_id: current.chatId,
+                message_id: current.messageId,
+                text,
+                disable_web_page_preview: true
+            });
+            current.text = text;
+        } catch (error) {
+            // Telegram отвечает ошибкой, если текст фактически не изменился.
+            if (!String(error.message).includes("message is not modified")) {
+                logger.error("[Telegram] Не удалось обновить статус экспорта:", error.message);
+            }
+        }
+    }
+
+    async function scanRenderStatuses() {
+        if (statusScanRunning || stopped || !allowedChatIds.size) return;
+        statusScanRunning = true;
+        try {
+            const entries = fs.readdirSync(projectsDir, { withFileTypes: true })
+                .filter(entry => entry.isDirectory() && isValidProjectId(entry.name));
+
+            for (const entry of entries) {
+                const projectId = entry.name;
+                const projectPath = path.join(projectsDir, projectId);
+                const statusPath = path.join(projectPath, "analysis", "render-status.json");
+                if (!fs.existsSync(statusPath)) continue;
+
+                let status;
+                try {
+                    status = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+                } catch (_) {
+                    continue;
+                }
+
+                const project = readProject(projectPath);
+                const projectName = project && project.name ? project.name : "Без названия";
+
+                if (status.status === "processing") {
+                    const progress = Math.max(0, Math.min(99, Number(status.progress) || 0));
+                    const stage = String(status.message || "Подготавливаю видео…");
+                    const text = "🎬 DAZX — экспорт видео\nПроект: " + projectName +
+                        "\n\n" + stage + "\nПрогресс: " + progress + "%";
+                    await updateRenderStatusMessage(projectId, text);
+                } else if (status.status === "error") {
+                    await updateRenderStatusMessage(projectId,
+                        "❌ DAZX — ошибка экспорта\nПроект: " + projectName +
+                        "\n\n" + String(status.message || "Не удалось собрать видео"));
+                } else if (status.status === "completed" && !status.telegramStatus) {
+                    await updateRenderStatusMessage(projectId,
+                        "✅ DAZX — экспорт завершён\nПроект: " + projectName +
+                        "\n\nПодготавливаю готовый файл к отправке в Telegram…");
+                }
+            }
+        } catch (error) {
+            logger.error("[Telegram] Ошибка отслеживания статуса экспорта:", error.message);
+        } finally {
+            statusScanRunning = false;
+        }
+    }
+
+    const renderStatusTimer = setInterval(() => {
+        scanRenderStatuses().catch(error =>
+            logger.error("[Telegram] Ошибка проверки статусов:", error.message)
+        );
+    }, 1200);
+    if (typeof renderStatusTimer.unref === "function") renderStatusTimer.unref();
+
     async function notifyRenderCompleted(projectId, status) {
         if (!allowedChatIds.size) {
             logger.warn("[Telegram] Ролик готов, но TELEGRAM_CHAT_ID не настроен.");
@@ -347,7 +435,13 @@ function createTelegramBot(options = {}) {
         const keyboard = createReviewKeyboard(projectId);
         const stat = fs.statSync(outputPath);
 
+        await updateRenderStatusMessage(projectId,
+            "📤 DAZX — отправляю готовое видео в Telegram…\nПроект: " + (project.name || "Без названия") +
+            "\nРазмер файла: " + formatBytes(stat.size));
+
         if (stat.size > MAX_VIDEO_BYTES) {
+            await updateRenderStatusMessage(projectId,
+                "⚠️ DAZX — видео собрано, но файл превышает лимит отправки Telegram-ботом. Откройте DAZX на компьютере, чтобы скачать ролик.");
             await sendMessage(allowedChatIds.values().next().value,
                 caption + "\n\nФайл больше лимита Telegram для отправки ботом. Откройте DAZX на компьютере, чтобы посмотреть результат.",
                 { reply_markup: keyboard });
@@ -361,15 +455,25 @@ function createTelegramBot(options = {}) {
         form.append("supports_streaming", "true");
         form.append("reply_markup", JSON.stringify(keyboard));
         form.append("video", new Blob([bytes], { type: "video/mp4" }), path.basename(outputPath));
-        const response = await fetch(TELEGRAM_API + "/bot" + token + "/sendVideo", {
-            method: "POST",
-            body: form
-        });
-        const result = await response.json();
-        if (!response.ok || !result.ok) {
-            throw new Error(result.description || "Не удалось отправить видео в Telegram.");
+        try {
+            const response = await fetch(TELEGRAM_API + "/bot" + token + "/sendVideo", {
+                method: "POST",
+                body: form
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) {
+                throw new Error(result.description || "Не удалось отправить видео в Telegram.");
+            }
+            await updateRenderStatusMessage(projectId,
+                "✅ DAZX — видео успешно отправлено!\nПроект: " + (project.name || "Без названия") +
+                "\n\nВыбери действие под отправленным видео: одобрить, отправить на доработку или отклонить.");
+            return true;
+        } catch (error) {
+            await updateRenderStatusMessage(projectId,
+                "❌ DAZX — не удалось отправить видео в Telegram\nПроект: " + (project.name || "Без названия") +
+                "\n\nПричина: " + String(error.message || "неизвестная ошибка"));
+            throw error;
         }
-        return true;
     }
 
     async function start() {
@@ -389,6 +493,7 @@ function createTelegramBot(options = {}) {
         notifyRenderCompleted,
         stop() {
             stopped = true;
+            clearInterval(renderStatusTimer);
         }
     };
 }
