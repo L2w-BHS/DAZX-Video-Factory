@@ -119,7 +119,7 @@
         <button class="button" id="upload-button" disabled>Добавить выбранные файлы</button>
         <button class="button secondary" id="prepare-button" disabled>Подготовить ролик</button>
       </div>
-      <p class="helper">Материалы остаются на вашем компьютере. Подготовка выполняется локально, без отправки видео в сторонние сервисы. Фотографии попадут в ролик как короткие кадры. Отдельные аудиофайлы пока сохраняются в проекте, но не используются как музыка.</p>
+      <p class="helper">После загрузки подготовка начнётся автоматически. Всё обрабатывается на этом компьютере — видео не отправляются в сторонние сервисы. Фотографии попадут в ролик как короткие кадры. Отдельные аудиофайлы пока сохраняются в проекте, но не используются как музыка.</p>
     </section>
 
     <section class="card progress-card" id="progress-card">
@@ -188,7 +188,7 @@ $("prepare-button").addEventListener("click",prepareProject);
 $("render-button").addEventListener("click",startRender);
 $("music-select").addEventListener("change",()=>{if(currentDraft)currentDraft.musicFilename=$("music-select").value||null;});
 $("back-review-button").addEventListener("click",()=>{$("review-card").scrollIntoView({behavior:"smooth"});});
-async function uploadFiles(){if(!selectedFiles.length)return;const button=$("upload-button");button.disabled=true;button.textContent="Загружаем…";const form=new FormData();selectedFiles.forEach(file=>form.append("files",file));try{const response=await fetch(api+"/upload",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось загрузить файлы");selectedFiles=[];$("file-input").value="";$("selected-files").innerHTML="";$("review-card").style.display="none";$("result-card").style.display="none";setStep(1);await loadProject();notice("Материалы добавлены. Теперь можно подготовить ролик.");}catch(error){notice(error.message,true);}finally{button.textContent="Добавить материалы";button.disabled=!selectedFiles.length;}}
+async function uploadFiles(){if(!selectedFiles.length)return;const button=$("upload-button");button.disabled=true;button.textContent="Загружаем…";const form=new FormData();selectedFiles.forEach(file=>form.append("files",file));try{const response=await fetch(api+"/upload",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось загрузить файлы");selectedFiles=[];$("file-input").value="";$("selected-files").innerHTML="";$("review-card").style.display="none";$("result-card").style.display="none";setStep(1);await loadProject();if(projectFiles.some(file=>["Видео","Фото"].includes(fileKind(file.name)[0]))){notice("Материалы загружены. Сейчас автоматически подготовим ролик.");await prepareProject();}else{notice("Аудиофайл добавлен. Чтобы создать ролик, добавьте хотя бы одно видео или фото.");}}catch(error){notice(error.message,true);}finally{button.textContent="Добавить выбранные файлы";button.disabled=!selectedFiles.length;}}
 async function postStep(path,title,message,percent){showProgress(title,message,percent);const response=await fetch(api+path,{method:"POST"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось выполнить подготовку");return data;}
 async function prepareProject(){
   const button=$("prepare-button");
