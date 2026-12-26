@@ -97,12 +97,17 @@
         <button class="button" id="upload-button" style="width:100%;margin-top:14px" disabled onclick="uploadFiles()">Загрузить материалы</button>
         <button class="button secondary" id="analyze-button" style="width:100%;margin-top:9px" onclick="analyzeMaterials()">Анализировать материалы</button>
         <button class="button secondary" id="ai-analyze-button" style="width:100%;margin-top:9px" onclick="analyzeScenesWithAI()">Найти смены сцен</button>
+        <button class="button" id="draft-button" style="width:100%;margin-top:9px" onclick="createDraft()">Собрать черновик ролика</button>
         <p class="muted" style="margin-top:8px;line-height:1.5">Бесплатный анализ на компьютере: найдём смены сцен и подготовим черновую разметку видео. Файлы никуда не отправляются.</p>
       </aside>
     </div>
     <section class="panel analysis-panel" id="analysis-panel" style="display:none">
       <div class="panel-head"><h2>Результаты анализа</h2><span class="muted" id="analysis-date"></span></div>
       <div id="analysis-content"></div>
+    </section>
+    <section class="panel ai-panel" id="draft-panel" style="display:none;margin-top:16px">
+      <div class="panel-head"><h2>Черновик ролика</h2><span class="muted" id="draft-duration"></span></div>
+      <div id="draft-content"></div>
     </section>
     <section class="panel ai-panel" id="ai-panel" style="display:none">
       <div class="panel-head"><h2>Найденные сцены</h2><span class="muted" id="ai-date"></span></div>
@@ -158,6 +163,7 @@ async function loadProject() {
     renderFiles(data.files);
     loadAnalysis();
     loadAIScenes();
+    loadDraft();
   } catch(error) {
     document.getElementById("project-name").textContent="Не удалось открыть проект";
     document.getElementById("project-date").textContent="";
@@ -312,6 +318,45 @@ function renderAIScenes(data) {
     }
     root.append(section);
   });
+}
+function renderDraft(data) {
+  const panel=document.getElementById("draft-panel");
+  const root=document.getElementById("draft-content");
+  panel.style.display="block";root.innerHTML="";
+  document.getElementById("draft-duration").textContent=formatTime(data.totalDuration)+" · до 02:00";
+  const intro=document.createElement("p");intro.className="ai-summary";
+  intro.textContent="Подобрано фрагментов: "+(data.clips||[]).length+". Это план монтажа — исходные файлы пока не склеены.";
+  root.append(intro);
+  (data.clips||[]).forEach(clip=>{
+    const row=document.createElement("div");row.className="ai-scene";
+    const time=document.createElement("div");time.className="ai-time";
+    time.textContent=String(clip.order).padStart(2,"0")+" · "+formatTime(clip.startTime)+"–"+formatTime(clip.endTime);
+    const body=document.createElement("div");
+    const name=document.createElement("p");name.textContent=clip.filename;body.append(name);
+    const meta=document.createElement("small");meta.textContent="В ролике: "+formatTime(clip.duration)+" · исходный фрагмент";body.append(meta);
+    row.append(time,body);root.append(row);
+  });
+  (data.notes||[]).forEach(note=>{
+    const line=document.createElement("div");line.className="analysis-meta";line.textContent="• "+note;root.append(line);
+  });
+}
+async function loadDraft() {
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/draft");
+    if(response.ok)renderDraft(await response.json());
+  } catch(error) { console.warn("Не удалось загрузить черновик",error); }
+}
+async function createDraft() {
+  const button=document.getElementById("draft-button");
+  button.disabled=true;button.textContent="Собираем план…";
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/draft",{method:"POST"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Не удалось собрать черновик");
+    renderDraft(data);showNotice("Черновой план ролика готов. Проверьте выбранные фрагменты.");
+    document.getElementById("draft-panel").scrollIntoView({behavior:"smooth",block:"start"});
+  } catch(error) { showNotice(error.message,true); }
+  finally {button.disabled=false;button.textContent="Собрать черновик ролика";}
 }
 async function analyzeScenesWithAI() {
   const button=document.getElementById("ai-analyze-button");
