@@ -57,7 +57,14 @@ async function analyzeProject(projectPath, projectId) {
     const filesDir = path.join(projectPath, "files");
     const analysisDir = path.join(projectPath, "analysis");
     fs.mkdirSync(analysisDir, { recursive: true });
-    const entries = fs.readdirSync(filesDir, { withFileTypes: true }).filter(entry => entry.isFile());
+    let entries = fs.readdirSync(filesDir, { withFileTypes: true }).filter(entry => entry.isFile());
+    const selectionPath = path.join(projectPath, "media-selection.json");
+    if (fs.existsSync(selectionPath)) {
+        try {
+            const selected = new Set(JSON.parse(fs.readFileSync(selectionPath, "utf8")));
+            entries = entries.filter(entry => selected.has(entry.name));
+        } catch (_) {}
+    }
     if (entries.length === 0) {
         const error = new Error("Сначала добавьте в проект хотя бы один файл.");
         error.statusCode = 400;
