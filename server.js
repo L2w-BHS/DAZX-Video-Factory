@@ -399,6 +399,17 @@ app.post("/api/projects/:id/render", (req, res) => {
             if (!chosen.length) return res.status(400).json({ error: "Оставьте хотя бы один фрагмент для видео." });
             savedDraft.clips = chosen.map((clip, index) => ({ ...clip, order: index + 1 }));
             savedDraft.totalDuration = Number(chosen.reduce((sum, clip) => sum + Number(clip.duration), 0).toFixed(2));
+            const musicFilename = req.body.musicFilename ? String(req.body.musicFilename) : "";
+            if (musicFilename) {
+                if (path.basename(musicFilename) !== musicFilename ||
+                    getMediaType(musicFilename) !== "audio" ||
+                    !fs.existsSync(path.join(projectPath, "files", musicFilename))) {
+                    return res.status(400).json({ error: "Выбранный аудиофайл не найден или не поддерживается." });
+                }
+                savedDraft.musicFilename = musicFilename;
+            } else {
+                savedDraft.musicFilename = null;
+            }
             fs.writeFileSync(draftPath, JSON.stringify(savedDraft, null, 2), "utf8");
         }
 
