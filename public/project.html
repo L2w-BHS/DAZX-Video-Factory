@@ -96,8 +96,8 @@
         <div class="selected" id="selected">Файлы не выбраны.</div>
         <button class="button" id="upload-button" style="width:100%;margin-top:14px" disabled onclick="uploadFiles()">Загрузить материалы</button>
         <button class="button secondary" id="analyze-button" style="width:100%;margin-top:9px" onclick="analyzeMaterials()">Анализировать материалы</button>
-        <button class="button secondary" id="ai-analyze-button" style="width:100%;margin-top:9px" onclick="analyzeScenesWithAI()">Найти интересные моменты</button>
-        <p class="muted" style="margin-top:8px;line-height:1.5">ИИ изучит несколько кадров каждого видео и подготовит заметки для монтажа.</p>
+        <button class="button secondary" id="ai-analyze-button" style="width:100%;margin-top:9px" onclick="analyzeScenesWithAI()">Найти смены сцен</button>
+        <p class="muted" style="margin-top:8px;line-height:1.5">Бесплатный анализ на компьютере: найдём смены сцен и подготовим черновую разметку видео. Файлы никуда не отправляются.</p>
       </aside>
     </div>
     <section class="panel analysis-panel" id="analysis-panel" style="display:none">
@@ -105,7 +105,7 @@
       <div id="analysis-content"></div>
     </section>
     <section class="panel ai-panel" id="ai-panel" style="display:none">
-      <div class="panel-head"><h2>Что происходит в видео</h2><span class="muted" id="ai-date"></span></div>
+      <div class="panel-head"><h2>Найденные сцены</h2><span class="muted" id="ai-date"></span></div>
       <div id="ai-content"></div>
     </section>
   </div>
@@ -280,6 +280,9 @@ function renderAIScenes(data) {
   (data.videos||[]).forEach(video=>{
     const section=document.createElement("div");section.className="ai-video";
     const title=document.createElement("div");title.className="analysis-item-title";title.textContent=video.filename;section.append(title);
+    if(data.mode==="local" || video.mode==="local") {
+      const mode=document.createElement("div");mode.className="analysis-meta";mode.textContent="Локальный анализ · без отправки в интернет";section.append(mode);
+    }
     if(video.error) {
       const error=document.createElement("p");error.className="analysis-meta";error.textContent=video.error;section.append(error);root.append(section);return;
     }
@@ -312,14 +315,14 @@ function renderAIScenes(data) {
 }
 async function analyzeScenesWithAI() {
   const button=document.getElementById("ai-analyze-button");
-  button.disabled=true;button.textContent="ИИ изучает видео…";
+  button.disabled=true;button.textContent="Ищем смены сцен…";
   try {
     const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/ai-scenes",{method:"POST"});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||"Не удалось выполнить ИИ-анализ");
-    renderAIScenes(data);showNotice("Готово! ИИ подготовил описание сцен и заметки для монтажа.");
+    renderAIScenes(data);showNotice("Готово! Локальный анализ сцен завершён.");
   } catch(error) { showNotice(error.message,true); }
-  finally {button.disabled=false;button.textContent="Найти интересные моменты";}
+  finally {button.disabled=false;button.textContent="Найти смены сцен";}
 }
 async function analyzeMaterials() {
   const button=document.getElementById("analyze-button");
