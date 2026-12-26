@@ -1,0 +1,1582 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111111">
+  <title>Рабочее пространство</title>
+
+  <style>
+    :root {
+      --bg: #111111;
+      --sidebar: #151515;
+      --surface: #1b1b1b;
+      --surface-hover: #222222;
+      --border: #2b2b2b;
+      --text: #f5f5f5;
+      --muted: #929292;
+      --pink: #ed91b5;
+      --pink-hover: #f3a8c5;
+      --pink-bg: #35212a;
+      --green: #83c9a0;
+      --red: #e58b8b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* БОКОВОЕ МЕНЮ */
+
+    .sidebar {
+      width: 225px;
+      min-width: 225px;
+      min-height: 100vh;
+      padding: 25px 15px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 2px 10px 32px;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      background: var(--pink-bg);
+      color: var(--pink);
+      border-radius: 9px;
+      font-size: 20px;
+    }
+
+    .brand-name {
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: -.3px;
+    }
+
+    .brand-caption {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .nav-label {
+      padding: 12px 11px 9px;
+      color: #777;
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 11px 12px;
+      color: #aaa;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      text-align: left;
+      transition: .15s;
+    }
+
+    .nav button:hover {
+      background: var(--surface);
+      color: white;
+    }
+
+    .nav button.active {
+      background: var(--pink-bg);
+      border-color: #543342;
+      color: var(--pink);
+    }
+
+    .nav-icon {
+      width: 18px;
+      text-align: center;
+      font-size: 16px;
+    }
+
+    .sidebar-bottom {
+      margin-top: auto;
+      padding: 12px 10px 0;
+    }
+
+    .sidebar-bottom p {
+      color: #777;
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    /* ОСНОВНАЯ ОБЛАСТЬ */
+
+    .main {
+      flex: 1;
+      min-width: 0;
+      padding: 0 38px 45px;
+    }
+
+    .topbar {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 37px;
+    }
+
+    .breadcrumbs {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--pink-bg);
+      color: var(--pink);
+      border: 1px solid #543342;
+    }
+
+    .page {
+      display: none;
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    .page-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 29px;
+    }
+
+    h1 {
+      font-size: 27px;
+      font-weight: 600;
+      letter-spacing: -.8px;
+    }
+
+    .subtitle {
+      margin-top: 9px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    /* КНОПКИ */
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 16px;
+      background: var(--pink);
+      color: #21151b;
+      border: 1px solid var(--pink);
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: .15s;
+    }
+
+    .button:hover {
+      background: var(--pink-hover);
+      border-color: var(--pink-hover);
+    }
+
+    .button.secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: #3a3a3a;
+    }
+
+    .button.secondary:hover {
+      background: var(--surface-hover);
+      border-color: #555;
+    }
+
+    .button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    /* ОБЩИЕ ПАНЕЛИ */
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 20px;
+      min-width: 0;
+    }
+
+    .section {
+      margin-top: 30px;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+
+    .section-heading h2 {
+      font-size: 15px;
+      font-weight: 550;
+    }
+
+    .section-heading span {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 550;
+    }
+
+    .panel-description {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    /* ПРИВЕТСТВЕННЫЙ БЛОК */
+
+    .welcome {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 25px;
+      margin-bottom: 28px;
+      background: linear-gradient(110deg, #281b22, #1d1b1d 75%);
+      border: 1px solid #49303a;
+      border-radius: 10px;
+    }
+
+    .welcome h2 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -.4px;
+    }
+
+    .welcome p {
+      margin-top: 8px;
+      color: #c1aeb6;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .welcome-icon {
+      width: 58px;
+      height: 58px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 15px;
+      background: #472b38;
+      color: var(--pink);
+      font-size: 27px;
+    }
+
+    /* СТАТИСТИКА */
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+
+    .stat {
+      padding: 17px 19px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .stat-value {
+      margin-top: 10px;
+      font-size: 24px;
+      font-weight: 600;
+    }
+
+    /* ПРОЕКТЫ */
+
+    .project-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 17px;
+    }
+
+    .project-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 15px;
+      background: #202020;
+      border: 1px solid #303030;
+      border-radius: 7px;
+      transition: .15s;
+    }
+
+    .project-item:hover {
+      border-color: #644050;
+      background: #252124;
+    }
+
+    .project-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .project-icon {
+      width: 37px;
+      height: 37px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: var(--pink-bg);
+      color: var(--pink);
+      border-radius: 7px;
+      font-size: 17px;
+    }
+
+    .project-name {
+      font-size: 12px;
+      font-weight: 550;
+      overflow-wrap: anywhere;
+    }
+
+    .project-meta {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .small-button {
+      padding: 8px 11px;
+      color: var(--pink);
+      background: transparent;
+      border: 1px solid #573746;
+      border-radius: 6px;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
+    .small-button:hover {
+      background: var(--pink-bg);
+    }
+
+    .empty-state {
+      padding: 32px 18px;
+      text-align: center;
+      border: 1px dashed #414141;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .empty-state-icon {
+      width: 43px;
+      height: 43px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 13px;
+      background: var(--pink-bg);
+      color: var(--pink);
+      border-radius: 10px;
+      font-size: 20px;
+    }
+
+    /* БЫСТРЫЕ ДЕЙСТВИЯ */
+
+    .home-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(240px, .8fr);
+      gap: 15px;
+    }
+
+    .quick-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 17px;
+    }
+
+    .action-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 13px;
+      background: #202020;
+      border: 1px solid #303030;
+      border-radius: 7px;
+      color: var(--text);
+      text-align: left;
+      transition: .15s;
+    }
+
+    .action-card:hover {
+      background: #282328;
+      border-color: #644050;
+    }
+
+    .action-icon {
+      width: 35px;
+      height: 35px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border-radius: 7px;
+      background: var(--pink-bg);
+      color: var(--pink);
+      font-size: 16px;
+    }
+
+    .action-title {
+      font-size: 12px;
+      font-weight: 550;
+    }
+
+    .action-description {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    /* СЕРВИСЫ */
+
+    .services {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .service {
+      padding: 15px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+
+    .service-name {
+      font-size: 12px;
+    }
+
+    .service-status {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .service-status.online {
+      color: var(--green);
+    }
+
+    .service-status.offline {
+      color: var(--red);
+    }
+
+    /* ЗАГРУЗКА */
+
+    .field-label {
+      display: block;
+      margin-bottom: 8px;
+      color: #c8c8c8;
+      font-size: 12px;
+    }
+
+    .field {
+      width: 100%;
+      padding: 12px;
+      background: #111;
+      border: 1px solid #383838;
+      border-radius: 7px;
+      color: var(--text);
+      outline: none;
+    }
+
+    .field:focus {
+      border-color: var(--pink);
+    }
+
+    .upload-zone {
+      display: block;
+      margin-top: 16px;
+      padding: 35px 20px;
+      text-align: center;
+      background: #191719;
+      border: 1px dashed #684253;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: .15s;
+    }
+
+    .upload-zone:hover {
+      background: #241c21;
+      border-color: var(--pink);
+    }
+
+    .upload-icon {
+      width: 45px;
+      height: 45px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 13px;
+      border-radius: 11px;
+      background: var(--pink-bg);
+      color: var(--pink);
+      font-size: 21px;
+    }
+
+    .upload-zone strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 550;
+    }
+
+    .upload-zone span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .upload-zone input {
+      display: none;
+    }
+
+    .file-list {
+      margin-top: 13px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+
+    /* УВЕДОМЛЕНИЯ */
+
+    .notice {
+      display: none;
+      margin-bottom: 20px;
+      padding: 12px 15px;
+      background: #28202a;
+      border: 1px solid #634356;
+      border-radius: 7px;
+      color: var(--pink);
+      font-size: 12px;
+    }
+
+    .notice.error {
+      background: #2b1c1c;
+      border-color: #633d3d;
+      color: #efa1a1;
+    }
+
+    /* ЗАГЛУШКИ РАЗДЕЛОВ */
+
+    .placeholder {
+      min-height: 300px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 30px;
+      text-align: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+
+    .placeholder h2 {
+      margin-bottom: 9px;
+      font-size: 16px;
+      font-weight: 550;
+    }
+
+    .placeholder p {
+      max-width: 370px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    /* НАСТРОЙКИ */
+
+    .settings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 17px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .setting-row strong {
+      font-size: 12px;
+      font-weight: 550;
+    }
+
+    .setting-row p {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    /* МОДАЛЬНОЕ ОКНО */
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #000b;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 410px;
+      padding: 24px;
+      background: #1b1b1b;
+      border: 1px solid #414141;
+      border-radius: 10px;
+      box-shadow: 0 20px 70px #0009;
+    }
+
+    .modal h2 {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .modal p {
+      margin: 9px 0 21px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 9px;
+      margin-top: 20px;
+    }
+
+    /* АДАПТИВНОСТЬ */
+
+    @media (max-width: 950px) {
+      .home-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .sidebar {
+        width: 62px;
+        min-width: 62px;
+        padding: 17px 7px;
+      }
+
+      .brand {
+        padding: 3px 6px 25px;
+      }
+
+      .brand-text,
+      .nav-label,
+      .nav-text,
+      .sidebar-bottom {
+        display: none;
+      }
+
+      .nav button {
+        justify-content: center;
+        padding: 12px 4px;
+      }
+
+      .nav-icon {
+        font-size: 18px;
+      }
+
+      .main {
+        padding: 0 16px 30px;
+      }
+
+      .topbar {
+        height: 58px;
+        margin-bottom: 25px;
+      }
+
+      .stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .services {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      h1 {
+        font-size: 23px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .page-heading {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .page-heading .button {
+        width: 100%;
+      }
+
+      .welcome {
+        padding: 18px;
+      }
+
+      .welcome h2 {
+        font-size: 17px;
+      }
+
+      .welcome-icon {
+        width: 43px;
+        height: 43px;
+        font-size: 20px;
+      }
+
+      .stat {
+        padding: 14px;
+      }
+
+      .stat-value {
+        font-size: 21px;
+      }
+
+      .project-item {
+        align-items: flex-start;
+      }
+
+      .small-button {
+        padding: 7px;
+      }
+
+      .services {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">✳</div>
+        <div class="brand-text">
+          <div class="brand-name">Workspace</div>
+          <div class="brand-caption">Работа с видео</div>
+        </div>
+      </div>
+
+      <div class="nav-label">Меню</div>
+
+      <nav class="nav">
+        <button class="active" data-page="overview">
+          <span class="nav-icon">⌂</span>
+          <span class="nav-text">Главная</span>
+        </button>
+
+        <button data-page="projects">
+          <span class="nav-icon">▤</span>
+          <span class="nav-text">Мои проекты</span>
+        </button>
+
+        <button data-page="editing">
+          <span class="nav-icon">＋</span>
+          <span class="nav-text">Материалы</span>
+        </button>
+
+        <button data-page="queue">
+          <span class="nav-icon">◷</span>
+          <span class="nav-text">Обработка</span>
+        </button>
+      </nav>
+
+      <div class="nav-label">Прочее</div>
+
+      <nav class="nav">
+        <button data-page="settings">
+          <span class="nav-icon">⚙</span>
+          <span class="nav-text">Настройки</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <p>Рабочее пространство для создания и обработки видео.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumbs" id="breadcrumbs">Главная</div>
+        <div class="topbar-right">
+          <span id="connection-text">Подключение...</span>
+          <div class="avatar">W</div>
+        </div>
+      </header>
+
+      <div class="notice" id="notice"></div>
+
+      <!-- ГЛАВНАЯ -->
+
+      <section class="page active" id="page-overview">
+
+        <div class="welcome">
+          <div>
+            <h2>Добро пожаловать!</h2>
+            <p>Создавайте проекты, добавляйте материалы и готовьте видео к монтажу.</p>
+          </div>
+          <div class="welcome-icon">✳</div>
+        </div>
+
+        <div class="page-heading">
+          <div>
+            <h1>Главная</h1>
+            <p class="subtitle">Ваше рабочее пространство.</p>
+          </div>
+          <button class="button" onclick="openCreateModal()">＋ Создать проект</button>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">Мои проекты</div>
+            <div class="stat-value" id="stat-projects">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Загруженные файлы</div>
+            <div class="stat-value" id="stat-files">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Состояние сервера</div>
+            <div class="stat-value" id="stat-server">—</div>
+          </div>
+        </div>
+
+        <div class="home-grid">
+          <div class="panel">
+            <div class="section-heading">
+              <h2>Последние проекты</h2>
+              <button class="small-button" onclick="showPage('projects')">Все проекты →</button>
+            </div>
+
+            <p class="panel-description">Здесь отображаются ваши последние работы.</p>
+
+            <div class="project-list" id="recent-projects">
+              <div class="empty-state">Загрузка проектов...</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">Быстрый доступ</div>
+            <p class="panel-description">Что вы хотите сделать?</p>
+
+            <div class="quick-actions">
+              <button class="action-card" onclick="openCreateModal()">
+                <div class="action-icon">＋</div>
+                <div>
+                  <div class="action-title">Создать проект</div>
+                  <div class="action-description">Начать новую работу</div>
+                </div>
+              </button>
+
+              <button class="action-card" onclick="showPage('projects')">
+                <div class="action-icon">▤</div>
+                <div>
+                  <div class="action-title">Открыть проекты</div>
+                  <div class="action-description">Посмотреть свои работы</div>
+                </div>
+              </button>
+
+              <button class="action-card" onclick="showPage('editing')">
+                <div class="action-icon">↑</div>
+                <div>
+                  <div class="action-title">Добавить видео</div>
+                  <div class="action-description">Загрузить исходные материалы</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-heading">
+            <h2>Состояние сервисов</h2>
+            <span>Автоматическая проверка</span>
+          </div>
+
+          <div class="services">
+            <div class="service">
+              <div class="service-name">Сервер</div>
+              <div class="service-status" id="service-server">Проверка...</div>
+            </div>
+
+            <div class="service">
+              <div class="service-name">FFmpeg</div>
+              <div class="service-status" id="service-ffmpeg">Проверка...</div>
+            </div>
+
+            <div class="service">
+              <div class="service-name">ИИ</div>
+              <div class="service-status" id="service-ai">Не подключён</div>
+            </div>
+
+            <div class="service">
+              <div class="service-name">Telegram</div>
+              <div class="service-status" id="service-telegram">Не подключён</div>
+            </div>
+
+            <div class="service">
+              <div class="service-name">Яндекс Диск</div>
+              <div class="service-status">Не подключён</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ПРОЕКТЫ -->
+
+      <section class="page" id="page-projects">
+        <div class="page-heading">
+          <div>
+            <h1>Мои проекты</h1>
+            <p class="subtitle">Все ваши проекты собраны в одном месте.</p>
+          </div>
+          <button class="button" onclick="openCreateModal()">＋ Создать проект</button>
+        </div>
+
+        <div class="panel">
+          <div class="section-heading">
+            <h2>Список проектов</h2>
+            <span id="projects-count">0 проектов</span>
+          </div>
+
+          <div class="project-list" id="all-projects">
+            <div class="empty-state">Загрузка проектов...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- МАТЕРИАЛЫ -->
+
+      <section class="page" id="page-editing">
+        <div class="page-heading">
+          <div>
+            <h1>Материалы</h1>
+            <p class="subtitle">Добавьте исходные видео, фотографии и аудиофайлы.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Загрузка файлов</div>
+          <p class="panel-description">
+            Выберите проект, к которому нужно добавить материалы.
+          </p>
+
+          <div style="margin-top:22px">
+            <label class="field-label" for="upload-project">Выберите проект</label>
+            <select class="field" id="upload-project">
+              <option value="">Сначала создайте или выберите проект</option>
+            </select>
+          </div>
+
+          <label class="upload-zone">
+            <div class="upload-icon">↑</div>
+            <strong>Нажмите, чтобы выбрать файлы</strong>
+            <span>Видео, фотографии и аудио. Можно выбрать несколько файлов.</span>
+            <input type="file" id="file-input" multiple accept="video/*,audio/*,image/*">
+          </label>
+
+          <div class="file-list" id="selected-files">Файлы пока не выбраны.</div>
+
+          <div style="display:flex;justify-content:flex-end;margin-top:20px">
+            <button class="button" id="upload-button" onclick="uploadFiles()" disabled>
+              Загрузить файлы
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ОБРАБОТКА -->
+
+      <section class="page" id="page-queue">
+        <div class="page-heading">
+          <div>
+            <h1>Обработка видео</h1>
+            <p class="subtitle">Здесь будут находиться видео, которые проходят обработку.</p>
+          </div>
+        </div>
+
+        <div class="placeholder">
+          <div class="empty-state-icon">◷</div>
+          <h2>Пока здесь пусто</h2>
+          <p>
+            Когда мы подключим автоматический монтаж, здесь появятся
+            ваши задачи, прогресс обработки и готовые видео.
+          </p>
+        </div>
+      </section>
+
+      <!-- НАСТРОЙКИ -->
+
+      <section class="page" id="page-settings">
+        <div class="page-heading">
+          <div>
+            <h1>Настройки</h1>
+            <p class="subtitle">Подключения и состояние компонентов системы.</p>
+          </div>
+          <button class="button secondary" onclick="loadStatus()">Обновить</button>
+        </div>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div>
+              <strong>Сервер</strong>
+              <p>Основное приложение и управление проектами.</p>
+            </div>
+            <span class="service-status" id="settings-server">Проверка...</span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>FFmpeg</strong>
+              <p>Инструмент обработки и рендеринга видео.</p>
+            </div>
+            <span class="service-status" id="settings-ffmpeg">Проверка...</span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>ИИ</strong>
+              <p>Анализ материалов и подготовка монтажа.</p>
+            </div>
+            <span class="service-status" id="settings-ai">Не подключён</span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>Telegram</strong>
+              <p>Уведомления и одобрение готовых роликов.</p>
+            </div>
+            <span class="service-status" id="settings-telegram">Не подключён</span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>Яндекс Диск</strong>
+              <p>Облачное хранилище исходных материалов.</p>
+            </div>
+            <span class="service-status">Не подключён</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ОКНО СОЗДАНИЯ ПРОЕКТА -->
+
+  <div class="modal-backdrop" id="create-modal">
+    <div class="modal">
+      <h2>Новый проект</h2>
+      <p>Придумайте название, чтобы легко находить свою работу.</p>
+
+      <label class="field-label" for="project-name">Название проекта</label>
+      <input
+        class="field"
+        id="project-name"
+        type="text"
+        maxlength="100"
+        placeholder="Например, Видео о путешествии"
+      >
+
+      <div class="modal-actions">
+        <button class="button secondary" onclick="closeCreateModal()">Отмена</button>
+        <button class="button" id="create-button" onclick="createProject()">Создать</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let projects = [];
+    let selectedFiles = [];
+
+    const pageNames = {
+      overview: "Главная",
+      projects: "Мои проекты",
+      editing: "Материалы",
+      queue: "Обработка",
+      settings: "Настройки"
+    };
+
+    // НАВИГАЦИЯ
+
+    document.querySelectorAll(".nav button").forEach(button => {
+      button.addEventListener("click", () => {
+        showPage(button.dataset.page);
+      });
+    });
+
+    function showPage(page) {
+      document.querySelectorAll(".page").forEach(item => {
+        item.classList.remove("active");
+      });
+
+      document.querySelectorAll(".nav button").forEach(item => {
+        item.classList.remove("active");
+      });
+
+      const target = document.getElementById("page-" + page);
+      if (!target) return;
+
+      target.classList.add("active");
+
+      const navButton = document.querySelector(`[data-page="${page}"]`);
+      if (navButton) navButton.classList.add("active");
+
+      document.getElementById("breadcrumbs").textContent = pageNames[page];
+      hideNotice();
+
+      if (page === "projects") renderProjects();
+      if (page === "editing") updateProjectSelect();
+    }
+
+    // УВЕДОМЛЕНИЯ
+
+    function showNotice(message, error = false) {
+      const notice = document.getElementById("notice");
+      notice.textContent = message;
+      notice.className = error ? "notice error" : "notice";
+      notice.style.display = "block";
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function hideNotice() {
+      document.getElementById("notice").style.display = "none";
+    }
+
+    // СТАТУСЫ
+
+    function setService(name, value, online) {
+      const status = document.getElementById("service-" + name);
+      const settings = document.getElementById("settings-" + name);
+
+      if (status) {
+        status.textContent = value;
+        status.className = "service-status " + (online ? "online" : "offline");
+      }
+
+      if (settings) {
+        settings.textContent = value;
+        settings.className = "service-status " + (online ? "online" : "offline");
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const response = await fetch("/api/status");
+
+        if (!response.ok) {
+          throw new Error("Сервер недоступен");
+        }
+
+        const data = await response.json();
+
+        const serverOnline = data.server === "online";
+        const ffmpegOnline = data.ffmpeg === "online";
+        const aiOnline = data.ai === "connected";
+        const telegramOnline = data.telegram === "connected";
+
+        document.getElementById("stat-server").textContent =
+          serverOnline ? "Работает" : "Недоступен";
+
+        setService("server", serverOnline ? "Работает" : "Недоступен", serverOnline);
+        setService("ffmpeg", ffmpegOnline ? "Установлен" : "Не найден", ffmpegOnline);
+        setService("ai", aiOnline ? "Подключён" : "Не подключён", aiOnline);
+        setService("telegram", telegramOnline ? "Подключён" : "Не подключён", telegramOnline);
+
+        document.getElementById("connection-text").textContent =
+          serverOnline ? "Сервер работает" : "Нет соединения";
+
+      } catch (error) {
+        document.getElementById("stat-server").textContent = "Недоступен";
+        document.getElementById("connection-text").textContent = "Нет соединения";
+
+        setService("server", "Недоступен", false);
+        setService("ffmpeg", "Нет данных", false);
+      }
+    }
+
+    // ПРОЕКТЫ
+
+    async function loadProjects() {
+      try {
+        const response = await fetch("/api/projects");
+
+        if (!response.ok) {
+          throw new Error("Не удалось загрузить проекты");
+        }
+
+        const data = await response.json();
+
+        projects = Array.isArray(data) ? data : (data.projects || []);
+
+        renderProjects();
+        updateProjectSelect();
+        updateStats();
+
+      } catch (error) {
+        showNotice("Не удалось загрузить проекты. Проверьте работу сервера.", true);
+      }
+    }
+
+    function updateStats() {
+      const totalFiles = projects.reduce((sum, project) => {
+        return sum + (Array.isArray(project.files) ? project.files.length : 0);
+      }, 0);
+
+      document.getElementById("stat-projects").textContent = projects.length;
+      document.getElementById("stat-files").textContent = totalFiles;
+      document.getElementById("projects-count").textContent =
+        projects.length + " проектов";
+    }
+
+    function createProjectElement(project) {
+      const item = document.createElement("div");
+      item.className = "project-item";
+
+      const info = document.createElement("div");
+      info.className = "project-info";
+
+      const icon = document.createElement("div");
+      icon.className = "project-icon";
+      icon.textContent = "▤";
+
+      const text = document.createElement("div");
+
+      const name = document.createElement("div");
+      name.className = "project-name";
+      name.textContent = project.name || "Без названия";
+
+      const fileCount = Array.isArray(project.files) ? project.files.length : 0;
+
+      const meta = document.createElement("div");
+      meta.className = "project-meta";
+      meta.textContent = fileCount + " файлов";
+
+      text.append(name, meta);
+      info.append(icon, text);
+
+      const button = document.createElement("button");
+      button.className = "small-button";
+      button.textContent = "Добавить файлы";
+
+      button.addEventListener("click", () => {
+        showPage("editing");
+        document.getElementById("upload-project").value = project.id;
+      });
+
+      item.append(info, button);
+      return item;
+    }
+
+    function renderProjects() {
+      const recent = document.getElementById("recent-projects");
+      const all = document.getElementById("all-projects");
+
+      recent.innerHTML = "";
+      all.innerHTML = "";
+
+      if (projects.length === 0) {
+        const empty = `
+          <div class="empty-state">
+            <div class="empty-state-icon">▤</div>
+            <strong>Пока нет проектов</strong><br>
+            Создайте первый проект, чтобы начать работу.
+          </div>
+        `;
+
+        recent.innerHTML = empty;
+        all.innerHTML = empty;
+        return;
+      }
+
+      projects.slice(0, 4).forEach(project => {
+        recent.appendChild(createProjectElement(project));
+      });
+
+      projects.forEach(project => {
+        all.appendChild(createProjectElement(project));
+      });
+    }
+
+    function updateProjectSelect() {
+      const select = document.getElementById("upload-project");
+      const previousValue = select.value;
+
+      select.innerHTML = '<option value="">Выберите проект</option>';
+
+      projects.forEach(project => {
+        const option = document.createElement("option");
+        option.value = project.id;
+        option.textContent = project.name || "Без названия";
+        select.appendChild(option);
+      });
+
+      if (projects.some(project => project.id === previousValue)) {
+        select.value = previousValue;
+      }
+    }
+
+    // СОЗДАНИЕ ПРОЕКТА
+
+    function openCreateModal() {
+      document.getElementById("create-modal").classList.add("open");
+      document.getElementById("project-name").focus();
+    }
+
+    function closeCreateModal() {
+      document.getElementById("create-modal").classList.remove("open");
+      document.getElementById("project-name").value = "";
+    }
+
+    async function createProject() {
+      const input = document.getElementById("project-name");
+      const button = document.getElementById("create-button");
+      const name = input.value.trim();
+
+      if (!name) {
+        input.focus();
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Создание...";
+
+      try {
+        const response = await fetch("/api/projects", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ name })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Не удалось создать проект");
+        }
+
+        closeCreateModal();
+        await loadProjects();
+        showPage("projects");
+        showNotice("Проект успешно создан.");
+
+      } catch (error) {
+        showNotice(error.message, true);
+      } finally {
+        button.disabled = false;
+        button.textContent = "Создать";
+      }
+    }
+
+    // ВЫБОР ФАЙЛОВ
+
+    const fileInput = document.getElementById("file-input");
+
+    fileInput.addEventListener("change", () => {
+      selectedFiles = Array.from(fileInput.files);
+
+      const list = document.getElementById("selected-files");
+      const button = document.getElementById("upload-button");
+
+      if (selectedFiles.length === 0) {
+        list.textContent = "Файлы пока не выбраны.";
+        button.disabled = true;
+        return;
+      }
+
+      list.textContent = "Выбрано файлов: " + selectedFiles.length + " — " +
+        selectedFiles.map(file => file.name).join(", ");
+
+      button.disabled = false;
+    });
+
+    // ЗАГРУЗКА ФАЙЛОВ
+
+    async function uploadFiles() {
+      const projectId = document.getElementById("upload-project").value;
+      const button = document.getElementById("upload-button");
+
+      if (!projectId) {
+        showNotice("Сначала выберите проект.", true);
+        return;
+      }
+
+      if (selectedFiles.length === 0) {
+        showNotice("Выберите файлы для загрузки.", true);
+        return;
+      }
+
+      const formData = new FormData();
+
+      selectedFiles.forEach(file => {
+        formData.append("files", file);
+      });
+
+      button.disabled = true;
+      button.textContent = "Загрузка...";
+
+      try {
+        const response = await fetch(`/api/projects/${projectId}/upload`, {
+          method: "POST",
+          body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Ошибка загрузки файлов");
+        }
+
+        selectedFiles = [];
+        fileInput.value = "";
+
+        document.getElementById("selected-files").textContent =
+          "Файлы успешно загружены.";
+
+        await loadProjects();
+        showNotice("Файлы успешно добавлены в проект.");
+
+      } catch (error) {
+        showNotice(error.message, true);
+      } finally {
+        button.disabled = selectedFiles.length === 0;
+        button.textContent = "Загрузить файлы";
+      }
+    }
+
+    // КЛАВИАТУРА И ЗАКРЫТИЕ ОКНА
+
+    document.getElementById("project-name").addEventListener("keydown", event => {
+      if (event.key === "Enter") createProject();
+      if (event.key === "Escape") closeCreateModal();
+    });
+
+    document.getElementById("create-modal").addEventListener("click", event => {
+      if (event.target.id === "create-modal") {
+        closeCreateModal();
+      }
+    });
+
+    // ЗАПУСК
+
+    async function initialize() {
+      await Promise.all([
+        loadStatus(),
+        loadProjects()
+      ]);
+    }
+
+    initialize();
+  </script>
+</body>
+</html>
