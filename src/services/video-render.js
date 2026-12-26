@@ -43,7 +43,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     }
 
     const draft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
-    const clips = (draft.clips || []).filter(clip =>
+    const rawClips = (draft.clips || []).filter(clip =>
         clip && typeof clip.filename === "string" &&
         path.basename(clip.filename) === clip.filename &&
         Number.isFinite(Number(clip.startTime)) &&
@@ -51,8 +51,29 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         Number(clip.startTime) >= 0 &&
         Number(clip.endTime) > Number(clip.startTime)
     );
+    const clips = [];
+    const seenClips = new Set();
+    for (const clip of rawClips) {
+        const key = clip.filename + "|" + Number(clip.startTime) + "|" + Number(clip.endTime);
+        if (!seenClips.has(key)) {
+            seenClips.add(key);
+            clips.push(clip);
+        }
+    }
     if (!clips.length) {
         const error = new Error("В черновике нет подходящих фрагментов.");
+        error.statusCode = 400;
+        throw error;
+    }
+    if (clips.length > 30) {
+        const error = new Error("В одном ролике можно использовать не более 30 фрагментов.");
+        error.statusCode = 400;
+        throw error;
+    }
+    const requestedDuration = clips.reduce((sum, clip) =>
+        sum + Number(clip.endTime) - Number(clip.startTime), 0);
+    if (requestedDuration > 120) {
+        const error = new Error("Длительность ролика не должна превышать 2 минуты.");
         error.statusCode = 400;
         throw error;
     }
@@ -163,7 +184,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             url: "/api/projects/" + projectId + "/rendered",
             size: fs.statSync(outputPath).size,
             completedAt: new Date().toISOString(),
-            duration: clips.reduce((sum, clip) => sum + Number(clip.endTime - clip.startTime), 0)
+            duration: Number(clips.reduce((sum, clip) => sum + Number(clip.endTime) - Number(clip.startTime), 0).toFixed(2))
         };
         writeStatus(path.join(analysisDir, "render-status.json"), result);
         onProgress(result);
