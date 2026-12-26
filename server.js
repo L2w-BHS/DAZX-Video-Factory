@@ -228,6 +228,78 @@ app.post(
     }
 );
 
+
+// ДАННЫЕ ОТДЕЛЬНОГО ПРОЕКТА
+app.get("/api/projects/:id", (req, res) => {
+    try {
+        if (!safeId(req.params.id)) {
+            return res.status(400).json({ error: "Некорректный ID проекта" });
+        }
+
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        const infoPath = path.join(projectPath, "project.json");
+
+        if (!fs.existsSync(infoPath)) {
+            return res.status(404).json({ error: "Проект не найден" });
+        }
+
+        const project = JSON.parse(fs.readFileSync(infoPath, "utf8"));
+        const filesPath = path.join(projectPath, "files");
+        const files = fs.existsSync(filesPath)
+            ? fs.readdirSync(filesPath, { withFileTypes: true })
+                .filter(item => item.isFile())
+                .map(item => {
+                    const fullPath = path.join(filesPath, item.name);
+                    const stat = fs.statSync(fullPath);
+                    return {
+                        name: item.name,
+                        size: stat.size,
+                        modifiedAt: stat.mtime.toISOString(),
+                        url: `/api/projects/${req.params.id}/files/${encodeURIComponent(item.name)}`
+                    };
+                })
+            : [];
+
+        res.json({ ...project, files });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Не удалось открыть проект" });
+    }
+});
+
+// Просмотр и скачивание материалов проекта
+app.get("/api/projects/:id/files/:filename", (req, res) => {
+    try {
+        if (!safeId(req.params.id)) {
+            return res.status(400).json({ error: "Некорректный ID проекта" });
+        }
+
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        const filesPath = path.resolve(projectPath, "files");
+        const filename = path.basename(req.params.filename);
+        const filePath = path.resolve(filesPath, filename);
+
+        if (!filePath.startsWith(filesPath + path.sep) || !fs.existsSync(filePath) ||
+            !fs.statSync(filePath).isFile()) {
+            return res.status(404).json({ error: "Файл не найден" });
+        }
+
+        res.sendFile(filePath, {
+            headers: { "Content-Disposition": "inline" }
+        });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Не удалось открыть файл" });
+    }
+});
+
+app.get("/project/:id", (req, res) => {
+    if (!safeId(req.params.id)) {
+        return res.status(400).send("Некорректный ID проекта");
+    }
+    res.sendFile(path.join(__dirname, "public", "project.html"));
+});
+
 const PORT = process.env.PORT || 3001;
 
 app.listen(PORT, () => {
