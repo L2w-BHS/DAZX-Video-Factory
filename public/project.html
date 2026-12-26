@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111111">
+  <title>Проект — Рабочее пространство</title>
+  <style>
+    :root{--bg:#111;--surface:#1b1b1b;--surface2:#222;--border:#303030;--text:#f4f4f4;--muted:#999;--pink:#ed91b5;--pinkbg:#35212a;--green:#83c9a0}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{min-height:100vh;background:var(--bg);color:var(--text);font:14px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    button,input{font:inherit}button{cursor:pointer}
+    .shell{max-width:1160px;margin:auto;padding:0 30px 60px}
+    header{height:72px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;margin-bottom:34px}
+    .back{color:var(--muted);text-decoration:none;font-size:13px}.back:hover{color:var(--pink)}
+    .top-note{color:var(--muted);font-size:12px}
+    .heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:28px}
+    h1{font-size:29px;font-weight:600;letter-spacing:-.8px;overflow-wrap:anywhere}
+    .sub{color:var(--muted);margin-top:9px;font-size:12px}
+    .button{border:1px solid var(--pink);background:var(--pink);color:#21151b;padding:11px 16px;border-radius:7px;font-size:12px;font-weight:650}
+    .button.secondary{background:transparent;color:var(--text);border-color:#444}
+    .button:hover{filter:brightness(1.08)}
+    .notice{display:none;margin-bottom:18px;padding:12px 15px;border:1px solid #634356;background:#28202a;color:var(--pink);border-radius:7px;font-size:12px}
+    .notice.error{border-color:#633d3d;background:#2b1c1c;color:#efa1a1}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:26px}
+    .stat,.panel{background:var(--surface);border:1px solid var(--border);border-radius:9px}
+    .stat{padding:17px 19px}.label{font-size:11px;color:var(--muted)}.value{font-size:21px;font-weight:600;margin-top:8px}
+    .grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.65fr);gap:16px;align-items:start}
+    .panel{padding:20px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:17px}
+    h2{font-size:15px;font-weight:600}.muted{color:var(--muted);font-size:11px}
+    .files{display:flex;flex-direction:column;gap:9px}
+    .file{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#202020;border:1px solid #303030;border-radius:7px;min-width:0}
+    .file-main{display:flex;align-items:center;gap:11px;min-width:0}
+    .file-icon{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;background:var(--pinkbg);color:var(--pink);border-radius:7px;font-size:16px}
+    .file-name{font-size:12px;overflow-wrap:anywhere}.file-meta{font-size:10px;color:var(--muted);margin-top:5px}
+    .file-actions{display:flex;gap:7px;flex-shrink:0}
+    .small{padding:7px 10px;border:1px solid #59404b;background:transparent;color:var(--pink);border-radius:6px;font-size:10px}
+    .empty{padding:34px 18px;text-align:center;border:1px dashed #414141;border-radius:8px;color:var(--muted);font-size:12px;line-height:1.7}
+    .upload{display:block;margin-top:14px;padding:25px 16px;text-align:center;border:1px dashed #684253;border-radius:8px;background:#191719;cursor:pointer}
+    .upload:hover{border-color:var(--pink);background:#241c21}.upload strong{font-size:12px}.upload p{font-size:10px;color:var(--muted);margin-top:7px}.upload input{display:none}
+    .selected{margin-top:12px;color:var(--muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+    .preview{margin-top:16px;display:none;background:#090909;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+    .preview video,.preview img,.preview audio{display:block;width:100%;max-height:430px}.preview img{object-fit:contain;background:#080808}
+    .preview audio{padding:20px}
+    .preview-caption{padding:10px 12px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+    .details{display:flex;flex-direction:column;gap:15px}.detail{padding-bottom:14px;border-bottom:1px solid var(--border)}.detail:last-child{border:0;padding:0}
+    .detail strong{display:block;font-size:12px;font-weight:550;margin-top:6px;overflow-wrap:anywhere}
+    .status{display:inline-flex;align-items:center;gap:7px;color:var(--green);font-size:11px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+    @media(max-width:760px){.shell{padding:0 16px 40px}.grid{grid-template-columns:1fr}.heading{flex-direction:column}.stats{gap:8px}.stat{padding:13px}.value{font-size:18px}.file{align-items:flex-start;flex-direction:column}.file-actions{align-self:flex-end}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <a class="back" href="/">← Все проекты</a>
+      <div class="top-note">Рабочее пространство</div>
+    </header>
+
+    <div class="heading">
+      <div>
+        <h1 id="project-name">Загрузка проекта…</h1>
+        <p class="sub" id="project-date">Получаем информацию</p>
+      </div>
+      <button class="button" onclick="document.getElementById('file-input').click()">＋ Добавить материалы</button>
+    </div>
+
+    <div class="notice" id="notice"></div>
+
+    <div class="stats">
+      <div class="stat"><div class="label">Материалов</div><div class="value" id="file-count">—</div></div>
+      <div class="stat"><div class="label">Создан</div><div class="value" id="created-date">—</div></div>
+      <div class="stat"><div class="label">Состояние</div><div class="value" style="font-size:14px;margin-top:13px"><span class="status"><i class="dot"></i> Готов к работе</span></div></div>
+    </div>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="panel-head"><h2>Материалы проекта</h2><span class="muted" id="list-count">0 файлов</span></div>
+        <div class="files" id="files"><div class="empty">Загружаем список материалов…</div></div>
+        <div class="preview" id="preview"></div>
+      </section>
+
+      <aside class="panel">
+        <div class="panel-head"><h2>О проекте</h2></div>
+        <div class="details">
+          <div class="detail"><span class="label">Название</span><strong id="detail-name">—</strong></div>
+          <div class="detail"><span class="label">Дата создания</span><strong id="detail-date">—</strong></div>
+          <div class="detail"><span class="label">Подготовка к монтажу</span><strong>Материалы можно загрузить и просмотреть. План монтажа появится после подключения ИИ.</strong></div>
+        </div>
+        <label class="upload">
+          <strong>＋ Выбрать файлы</strong>
+          <p>Видео, изображения и аудио до 500 МБ каждый</p>
+          <input type="file" id="file-input" multiple accept="video/*,audio/*,image/*">
+        </label>
+        <div class="selected" id="selected">Файлы не выбраны.</div>
+        <button class="button" id="upload-button" style="width:100%;margin-top:14px" disabled onclick="uploadFiles()">Загрузить материалы</button>
+      </aside>
+    </div>
+  </div>
+
+<script>
+const projectId = location.pathname.split("/").filter(Boolean).pop();
+let selectedFiles = [];
+let project = null;
+
+function formatDate(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("ru-RU", {day:"numeric",month:"long",year:"numeric"});
+}
+function formatSize(bytes) {
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(0)+" КБ";
+  return (bytes/1024/1024).toFixed(1)+" МБ";
+}
+function showNotice(message, error=false) {
+  const node=document.getElementById("notice");
+  node.textContent=message;
+  node.className=error?"notice error":"notice";
+  node.style.display="block";
+}
+function kind(name) {
+  const ext=name.split(".").pop().toLowerCase();
+  if(["mp4","webm","mov","m4v","ogv"].includes(ext)) return ["Видео","▶","video"];
+  if(["jpg","jpeg","png","gif","webp","bmp","avif"].includes(ext)) return ["Изображение","▧","image"];
+  if(["mp3","wav","ogg","m4a","aac","flac"].includes(ext)) return ["Аудио","♫","audio"];
+  return ["Файл","▤","file"];
+}
+async function loadProject() {
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId));
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||"Не удалось открыть проект");
+    project=data;
+    document.title=data.name+" — Рабочее пространство";
+    document.getElementById("project-name").textContent=data.name;
+    document.getElementById("project-date").textContent="Создан "+formatDate(data.createdAt);
+    document.getElementById("created-date").textContent=formatDate(data.createdAt);
+    document.getElementById("detail-name").textContent=data.name;
+    document.getElementById("detail-date").textContent=formatDate(data.createdAt);
+    document.getElementById("file-count").textContent=data.files.length;
+    document.getElementById("list-count").textContent=data.files.length+" файлов";
+    renderFiles(data.files);
+  } catch(error) {
+    document.getElementById("project-name").textContent="Не удалось открыть проект";
+    document.getElementById("project-date").textContent="";
+    showNotice(error.message,true);
+  }
+}
+function renderFiles(files) {
+  const root=document.getElementById("files");
+  root.innerHTML="";
+  if(!files.length) {
+    root.innerHTML='<div class="empty">Здесь пока нет материалов.<br>Добавьте видео, фотографии или аудио, чтобы начать работу.</div>';
+    return;
+  }
+  files.forEach(file=>{
+    const [label,symbol,type]=kind(file.name);
+    const row=document.createElement("div");row.className="file";
+    const main=document.createElement("div");main.className="file-main";
+    const icon=document.createElement("div");icon.className="file-icon";icon.textContent=symbol;
+    const info=document.createElement("div");
+    const name=document.createElement("div");name.className="file-name";name.textContent=file.name;
+    const meta=document.createElement("div");meta.className="file-meta";meta.textContent=label+" · "+formatSize(file.size);
+    info.append(name,meta);main.append(icon,info);
+    const actions=document.createElement("div");actions.className="file-actions";
+    if(type!=="file") {
+      const view=document.createElement("button");view.className="small";view.textContent="Предпросмотр";
+      view.addEventListener("click",()=>previewFile(file,type));actions.append(view);
+    }
+    const download=document.createElement("a");download.className="small";download.textContent="Скачать";download.href=file.url;download.download=file.name;download.style.textDecoration="none";actions.append(download);
+    row.append(main,actions);root.append(row);
+  });
+}
+function previewFile(file,type) {
+  const root=document.getElementById("preview");
+  root.innerHTML="";
+  let media;
+  if(type==="video") {media=document.createElement("video");media.controls=true;media.autoplay=false;}
+  else if(type==="image") {media=document.createElement("img");media.alt=file.name;}
+  else {media=document.createElement("audio");media.controls=true;}
+  media.src=file.url;
+  const caption=document.createElement("div");caption.className="preview-caption";caption.textContent=file.name;
+  root.append(media,caption);root.style.display="block";
+  root.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+const input=document.getElementById("file-input");
+input.addEventListener("change",()=>{
+  selectedFiles=Array.from(input.files);
+  document.getElementById("selected").textContent=selectedFiles.length
+    ? "Выбрано: "+selectedFiles.map(file=>file.name).join(", ")
+    : "Файлы не выбраны.";
+  document.getElementById("upload-button").disabled=!selectedFiles.length;
+});
+async function uploadFiles() {
+  if(!selectedFiles.length)return;
+  const button=document.getElementById("upload-button");
+  const form=new FormData();
+  selectedFiles.forEach(file=>form.append("files",file));
+  button.disabled=true;button.textContent="Загрузка…";
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/upload",{method:"POST",body:form});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Ошибка загрузки");
+    selectedFiles=[];input.value="";
+    document.getElementById("selected").textContent="Файлы успешно загружены.";
+    await loadProject();showNotice("Материалы добавлены в проект.");
+  } catch(error) {showNotice(error.message,true);}
+  finally {button.disabled=!selectedFiles.length;button.textContent="Загрузить материалы";}
+}
+loadProject();
+</script>
+</body>
+</html>

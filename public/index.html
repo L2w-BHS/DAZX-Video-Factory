@@ -1364,16 +1364,28 @@
       text.append(name, meta);
       info.append(icon, text);
 
-      const button = document.createElement("button");
-      button.className = "small-button";
-      button.textContent = "Добавить файлы";
+      const actions = document.createElement("div");
+      actions.style.display = "flex";
+      actions.style.gap = "8px";
+      actions.style.flexWrap = "wrap";
 
-      button.addEventListener("click", () => {
+      const openButton = document.createElement("button");
+      openButton.className = "small-button";
+      openButton.textContent = "Открыть проект";
+      openButton.addEventListener("click", () => {
+        window.location.href = "/project/" + encodeURIComponent(project.id);
+      });
+
+      const uploadButton = document.createElement("button");
+      uploadButton.className = "small-button";
+      uploadButton.textContent = "Добавить файлы";
+      uploadButton.addEventListener("click", () => {
         showPage("editing");
         document.getElementById("upload-project").value = project.id;
       });
 
-      item.append(info, button);
+      actions.append(openButton, uploadButton);
+      item.append(info, actions);
       return item;
     }
 
