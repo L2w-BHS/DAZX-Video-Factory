@@ -90,6 +90,9 @@ function createTelegramBot(options = {}) {
     const projectsDir = options.projectsDir;
     const allowedChatIds = options.allowedChatIds || parseAllowedChatIds();
     const logger = options.logger || console;
+    const getWorkspaceStyles = options.getWorkspaceStyles;
+    const createWorkspaceProject = options.createWorkspaceProject;
+    const runAutomaticWorkflow = options.runAutomaticWorkflow;
     let stopped = false;
     let offset = 0;
     let pollingPromise = null;
@@ -171,6 +174,63 @@ function createTelegramBot(options = {}) {
         await sendMessage(chatId, "Последние проекты DAZX:\n\n" + lines.join("\n"));
     }
 
+    async function sendMainMenu(chatId) {
+        await sendMessage(chatId, "Что будем делать?", { reply_markup: { inline_keyboard: [
+            [{ text: "🎬 Собрать ролик из Materials", callback_data: "workflow:start" }],
+            [{ text: "🎨 Посмотреть стили", callback_data: "workflow:styles" }],
+            [{ text: "📂 Последние проекты", callback_data: "workflow:projects" }]
+        ] } });
+    }
+
+    async function sendStylePicker(chatId) {
+        const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
+        const keyboard = (styles || []).slice(0, 8).map(style => [{
+            text: "🎨 " + String(style.name || "Без названия").slice(0, 50),
+            callback_data: "workflow:run:" + style.id
+        }]);
+        keyboard.unshift([{ text: "Без сохранённого стиля", callback_data: "workflow:run:default" }]);
+        await sendMessage(chatId, "Выбери стиль монтажа. Исходники будут взяты из папки Materials.\n\n" +
+            (styles.length ? "Сохранённых стилей: " + styles.length : "Пока нет сохранённых стилей — можно начать со стандартного."),
+            { reply_markup: { inline_keyboard: keyboard } });
+    }
+
+    async function updateWorkflowMessage(chatId, projectId, text) {
+        const key = "workflow:" + projectId;
+        const current = renderStatusMessages.get(key);
+        if (!current) {
+            const message = await sendMessage(chatId, "🎬 DAZX — автоматический монтаж\n" + text);
+            renderStatusMessages.set(key, { chatId: String(chatId), messageId: message.message_id, text });
+            return;
+        }
+        if (current.text === text) return;
+        try {
+            await call("editMessageText", { chat_id: current.chatId, message_id: current.messageId, text: "🎬 DAZX — автоматический монтаж\n" + text, disable_web_page_preview: true });
+            current.text = text;
+        } catch (error) {
+            if (!String(error.message).includes("message is not modified")) logger.error("[Telegram] Не удалось обновить статус автосборки:", error.message);
+        }
+    }
+
+    async function startAutomaticWorkflow(chatId, styleId) {
+        if (typeof createWorkspaceProject !== "function" || typeof runAutomaticWorkflow !== "function") {
+            await sendMessage(chatId, "Автоматический конвейер пока не подключён к серверу. Обновите DAZX.");
+            return;
+        }
+        const project = await createWorkspaceProject(styleId === "default" ? null : styleId);
+        const projectId = project.id;
+        await updateWorkflowMessage(chatId, projectId, "Проект создан. Подготавливаю материалы…");
+        runAutomaticWorkflow(projectId, text => updateWorkflowMessage(chatId, projectId, text))
+            .then(async result => {
+                await updateWorkflowMessage(chatId, projectId, "Монтаж готов. Отправляю видео сюда…");
+                const sent = await notifyRenderCompleted(projectId, result);
+                if (!sent) await updateWorkflowMessage(chatId, projectId, "Рендер завершён, но отправка видео не удалась. Проверьте лимит Telegram и настройки бота.");
+            })
+            .catch(async error => {
+                logger.error("[Telegram] Ошибка автоматического монтажа:", error.message);
+                await updateWorkflowMessage(chatId, projectId, "❌ Не удалось завершить монтаж.\n" + String(error.message || "Неизвестная ошибка"));
+            });
+    }
+
     async function sendHelp(chatId) {
         await sendMessage(chatId,
             "DAZX Video Factory\n\n" +
@@ -192,7 +252,8 @@ function createTelegramBot(options = {}) {
                 await showSetupInstructions(chatId);
                 return;
             }
-            await sendMessage(chatId, "DAZX на связи! Буду присылать сюда готовые ролики и запросы на согласование.");
+            await sendMessage(chatId, "DAZX на связи! Рабочее пространство готово.");
+            await sendMainMenu(chatId);
             await sendHelp(chatId);
             return;
         }
@@ -230,6 +291,7 @@ function createTelegramBot(options = {}) {
 
         if (text === "/help") return sendHelp(chatId);
         if (text === "/projects") return sendProjects(chatId);
+        if (text === "/menu") return sendMainMenu(chatId);
         if (text === "/status") {
             await sendMessage(chatId, "Бот DAZX работает. Разрешённый чат подключён. Ожидаю готовые ролики.");
             return;
@@ -240,6 +302,36 @@ function createTelegramBot(options = {}) {
     }
 
     async function handleCallback(query) {
+        if (!query || !query.message || !query.message.chat) return;
+        const chatId = query.message.chat.id;
+        const workflowData = String(query.data || "");
+        if (!isAuthorized(chatId)) {
+            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Нет доступа." });
+            return;
+        }
+        if (workflowData === "workflow:start") {
+            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Выбираем стиль" });
+            await sendStylePicker(chatId);
+            return;
+        }
+        if (workflowData === "workflow:styles") {
+            const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
+            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Стили загружены" });
+            await sendMessage(chatId, styles.length ? "Сохранённые стили:\n\n" + styles.map((style, index) => (index + 1) + ". " + style.name + "\n" + (style.description || "")).join("\n\n") : "Пока нет стилей. Добавь примеры CapCut на странице /workspace и запусти анализ.");
+            return;
+        }
+        if (workflowData === "workflow:projects") {
+            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Открываю проекты" });
+            await sendProjects(chatId);
+            return;
+        }
+        const workflowMatch = workflowData.match(/^workflow:run:(default|[a-f0-9-]{36})$/i);
+        if (workflowMatch) {
+            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Запускаю монтаж…" });
+            try { await startAutomaticWorkflow(chatId, workflowMatch[1]); }
+            catch (error) { await sendMessage(chatId, "Не удалось запустить монтаж: " + String(error.message || "неизвестная ошибка")); }
+            return;
+        }
         if (!query || !query.message || !query.message.chat) return;
         const chatId = query.message.chat.id;
         const data = String(query.data || "");
