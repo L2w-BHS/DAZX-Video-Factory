@@ -66,7 +66,7 @@ function buildDraft(projectPath, projectId) {
                     startTime: Number(startTime.toFixed(2)),
                     endTime: Number((startTime + duration).toFixed(2)),
                     duration: Number(duration.toFixed(2)),
-                    score: Number((score - Math.abs(duration - 5) * 2).toFixed(1)),
+                    score: Number(scoreScene({ startTime: 0, endTime: duration }).toFixed(1)),
                     previewUrl: nearest ? nearest.url : scene.previewUrl || null
                 });
             }
