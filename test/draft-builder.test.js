@@ -72,6 +72,25 @@ test("reports a clear error when no usable scenes or photos exist", t => {
     );
 });
 
+
+test("balances the draft between several source videos", t => {
+    const projectPath = makeProject(t, [
+        { filename: "first.mp4", scenes: [{ startTime: 0, endTime: 118 }] },
+        { filename: "second.mp4", scenes: [{ startTime: 0, endTime: 118 }] }
+    ], [
+        { filename: "first.mp4", type: "video", status: "ready", frames: [] },
+        { filename: "second.mp4", type: "video", status: "ready", frames: [] }
+    ]);
+
+    const draft = buildDraft(projectPath, "test-project");
+    const firstCount = draft.clips.filter(clip => clip.filename === "first.mp4").length;
+    const secondCount = draft.clips.filter(clip => clip.filename === "second.mp4").length;
+    assert.ok(firstCount > 0);
+    assert.ok(secondCount > 0);
+    assert.ok(Math.abs(firstCount - secondCount) <= 1);
+    assert.ok(draft.totalDuration <= 120);
+});
+
 test("reports a clear error when scene analysis is missing", t => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dazx-draft-test-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
