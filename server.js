@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProject, getMediaType } = require("./src/services/media-analysis");
-const { analyzeProjectWithGemini } = require("./src/services/gemini-scene-analysis");
+const { analyzeProjectWithGroq } = require("./src/services/groq-scene-analysis");
 const { buildDraft } = require("./src/services/draft-builder");
 const { renderProject } = require("./src/services/video-render");
 const renderJobs = new Map();
@@ -151,9 +151,9 @@ app.get("/api/status", async (req, res) => {
         ffmpeg: ffmpeg.installed ? "online" : "not_installed",
         ffmpeg_version: ffmpeg.version,
         yandex: "not_connected",
-        ai: process.env.GEMINI_API_KEY ? "gemini_configured" : "local_ready",
-        ai_provider: process.env.GEMINI_API_KEY ? "Google Gemini" : "Локальный анализ",
-        ai_model: process.env.GEMINI_API_KEY ? (process.env.GEMINI_MODEL || "gemini-3.8-flash") : null,
+        ai: process.env.GROQ_API_KEY ? "groq_configured" : "local_ready",
+        ai_provider: process.env.GROQ_API_KEY ? "Groq" : "Локальный анализ",
+        ai_model: process.env.GROQ_API_KEY ? (process.env.GROQ_MODEL || "qwen/qwen3.8-27b") : null,
         telegram: "not_connected"
     });
 });
@@ -371,7 +371,7 @@ app.post("/api/projects/:id/ai-scenes", rejectWhileRendering, async (req, res) =
         if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
         const projectPath = path.join(PROJECTS_DIR, req.params.id);
         if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
-        const result = await analyzeProjectWithGemini(projectPath, req.params.id);
+        const result = await analyzeProjectWithGroq(projectPath, req.params.id);
         res.json(result);
     } catch (error) {
         console.error("Ошибка ИИ-анализа сцен:", error);
