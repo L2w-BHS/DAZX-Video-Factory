@@ -16,6 +16,7 @@ const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = requir
 const { transcribeProject, readSubtitles, buildTimelineSrt } = require("./src/services/subtitles");
 const { createTelegramBot } = require("./src/services/telegram-bot");
 const clientWorkspaces = require("./src/services/client-workspaces");
+const { analyzeTrainingStyle } = require("./src/services/style-analysis");
 const renderJobs = new Map();
 
 const app = express();
@@ -221,6 +222,61 @@ app.get("/api/status", async (req, res) => {
     });
 });
 
+
+
+app.get("/workspace", (req, res) => {
+    res.sendFile(path.join(__dirname, "public", "clients.html"));
+});
+
+app.get("/api/workspace", (req, res) => {
+    try { res.json(clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR)); }
+    catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось открыть рабочее пространство." }); }
+});
+
+app.post("/api/workspace/:section", (req, res) => {
+    if (!["materials", "training"].includes(req.params.section)) {
+        return res.status(400).json({ error: "Неизвестная папка рабочего пространства." });
+    }
+    let workspace;
+    try { workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR); }
+    catch (error) { return res.status(500).json({ error: error.message }); }
+    req.params.id = workspace.id;
+    clientUpload.array("files", 50)(req, res, error => {
+        if (error) return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "Файл слишком большой. Максимум 500 МБ." : error.message });
+        try {
+            res.status(201).json({
+                success: true,
+                uploaded: (req.files || []).map(file => ({ name: file.originalname, storedName: file.filename, size: file.size })),
+                workspace: clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR)
+            });
+        } catch (_) { res.status(500).json({ error: "Файлы загружены, но не удалось обновить рабочее пространство." }); }
+    });
+});
+
+app.post("/api/workspace/analyze-style", async (req, res) => {
+    try {
+        const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
+        const result = await analyzeTrainingStyle(STORAGE_DIR, workspace.id);
+        res.json(result);
+    } catch (error) {
+        res.status(error.statusCode || 502).json({ error: error.message || "Не удалось проанализировать примеры." });
+    }
+});
+
+app.post("/api/workspace/styles", (req, res) => {
+    try {
+        const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
+        res.status(201).json(clientWorkspaces.createStyle(STORAGE_DIR, workspace.id, req.body || {}));
+    } catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось сохранить стиль." }); }
+});
+
+app.post("/api/workspace/projects", (req, res) => {
+    try {
+        const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
+        const project = clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, req.body || {});
+        res.status(201).json(project);
+    } catch (error) { res.status(error.statusCode || 500).json({ error: error.message || "Не удалось создать проект из материалов." }); }
+});
 
 app.get("/clients", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "clients.html"));
