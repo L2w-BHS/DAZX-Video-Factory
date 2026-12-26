@@ -4,6 +4,7 @@ const { spawn } = require("child_process");
 const { promisify } = require("util");
 const { execFile } = require("child_process");
 const execFileAsync = promisify(execFile);
+const { readSettings } = require("./prompt-editor");
 
 function run(command, args) {
     return new Promise((resolve, reject) => {
@@ -43,6 +44,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     }
 
     const draft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
+    const editor = readSettings(projectPath);
     const rawClips = (draft.clips || []).filter(clip =>
         clip && typeof clip.filename === "string" &&
         path.basename(clip.filename) === clip.filename &&
@@ -108,6 +110,10 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     const outputPath = path.join(renderDir, outputName);
     const listPath = path.join(tempDir, "concat.txt");
     const segmentPaths = [];
+    const titlePath = path.join(tempDir, "title.txt");
+    if (editor.captions.enabled && editor.captions.text.trim()) {
+        fs.writeFileSync(titlePath, editor.captions.text.replace(/[\\r\\n]+/g, " ").slice(0, 180), "utf8");
+    }
 
     try {
         for (let index = 0; index < clips.length; index += 1) {
@@ -127,11 +133,46 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 args.push("-f", "lavfi", "-t", String(duration), "-i",
                     "anullsrc=channel_layout=stereo:sample_rate=48000");
             }
+            const filters = [
+                "scale=1280:720:force_original_aspect_ratio=decrease",
+                "pad=1280:720:(ow-iw)/2:(oh-ih)/2",
+                "fps=30",
+                "setsar=1"
+            ];
+            const effect = editor.effects;
+            if (effect.brightness !== 0 || effect.contrast !== 1 || effect.saturation !== 1) {
+                filters.push("eq=brightness=" + effect.brightness + ":contrast=" + effect.contrast + ":saturation=" + effect.saturation);
+            }
+            if (effect.warmth !== 0) {
+                const warm = Number((effect.warmth * 0.18).toFixed(3));
+                filters.push("colorbalance=rs=" + warm + ":bs=" + (-warm));
+            }
+            if (effect.blur > 0) filters.push("gblur=sigma=" + Number(effect.blur.toFixed(2)));
+            if (effect.vignette > 0) filters.push("vignette=PI/" + Number((4 + (1 - effect.vignette) * 4).toFixed(2)));
+            if (editor.captions.enabled && editor.captions.text.trim()) {
+                const escapedTitlePath = titlePath.replace(/\\\\/g, "/").replace(/^([A-Za-z]):/, "$1\\\\:").replace(/'/g, "\\\\'");
+                const color = editor.captions.color.slice(1);
+                const outline = editor.captions.outlineColor.slice(1);
+                const y = editor.captions.position === "top" ? "h*0.08"
+                    : editor.captions.position === "center" ? "(h-text_h)/2" : "h*0.82-text_h/2";
+                filters.push("drawtext=textfile='" + escapedTitlePath + "':fontcolor=0x" + color +
+                    ":fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
+                    ":bordercolor=0x" + outline + ":x=(w-text_w)/2:y=" + y);
+            }
+            filters.push("format=yuv420p");
+            const audioFilters = [
+                "volume=" + (audio ? editor.audio.originalVolume : 1),
+                "aresample=48000",
+                "aformat=sample_fmts=fltp:channel_layouts=stereo",
+                "apad",
+                "atrim=duration=" + duration
+            ];
+            if (editor.audio.fadeOut && duration > 1) audioFilters.push("afade=t=out:st=" + Math.max(0, duration - 1).toFixed(2) + ":d=1");
             args.push(
                 "-map", "0:v:0",
                 "-map", audio ? "0:a:0" : "1:a:0",
-                "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,format=yuv420p",
-                "-af", "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=" + duration,
+                "-vf", filters.join(","),
+                "-af", audioFilters.join(","),
                 "-t", String(duration),
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                 "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
@@ -168,7 +209,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 "-i", joinedPath,
                 "-stream_loop", "-1", "-i", musicPath,
                 "-filter_complex",
-                "[0:a]volume=1[original];[1:a]volume=0.16,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+                "[0:a]volume=" + editor.audio.originalVolume + "[original];[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]",
                 "-map", "0:v:0", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", "-movflags", "+faststart", "-y", outputPath
