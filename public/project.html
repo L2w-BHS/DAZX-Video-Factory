@@ -166,6 +166,7 @@ $("dropzone").addEventListener("drop",event=>{event.preventDefault();$("dropzone
 $("upload-button").addEventListener("click",uploadFiles);
 $("prepare-button").addEventListener("click",prepareProject);
 $("render-button").addEventListener("click",startRender);
+$("music-select").addEventListener("change",()=>{if(currentDraft)currentDraft.musicFilename=$("music-select").value||null;});
 $("back-review-button").addEventListener("click",()=>{$("review-card").scrollIntoView({behavior:"smooth"});});
 async function uploadFiles(){if(!selectedFiles.length)return;const button=$("upload-button");button.disabled=true;button.textContent="Загружаем…";const form=new FormData();selectedFiles.forEach(file=>form.append("files",file));try{const response=await fetch(api+"/upload",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось загрузить файлы");selectedFiles=[];$("file-input").value="";$("selected-files").innerHTML="";$("review-card").style.display="none";$("result-card").style.display="none";setStep(1);await loadProject();notice("Материалы добавлены. Теперь можно подготовить ролик.");}catch(error){notice(error.message,true);}finally{button.textContent="Добавить материалы";button.disabled=!selectedFiles.length;}}
 async function postStep(path,title,message,percent){showProgress(title,message,percent);const response=await fetch(api+path,{method:"POST"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось выполнить подготовку");return data;}
