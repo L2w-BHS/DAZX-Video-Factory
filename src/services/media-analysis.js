@@ -28,23 +28,29 @@ async function probeFile(filePath) {
     return JSON.parse(result.stdout);
 }
 
-async function createVideoFrames(filePath, outputDir, duration) {
-    const frames = [];
-    const moments = duration > 0 ? [duration * 0.15, duration * 0.5, duration * 0.85] : [0, 1, 2];
-    for (let index = 0; index < moments.length; index += 1) {
-        const filename = "frame-" + String(index + 1).padStart(2, "0") + ".jpg";
-        const outputPath = path.join(outputDir, filename);
-        try {
-            await execFileAsync("ffmpeg", [
-                "-hide_banner", "-loglevel", "error", "-ss", String(Math.max(0, moments[index])),
-                "-i", filePath, "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", "-y", outputPath
-            ], { maxBuffer: 5 * 1024 * 1024 });
-            if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) frames.push(filename);
-        } catch {
-            // Пропускаем кадр, если его не удалось извлечь.
-        }
-    }
-    return frames;
+async function createVideoFrames(filePath, outputDir) {
+    // Извлекаем ровно 3 кадра в секунду: 0.000, 0.333, 0.667, 1.000 и т.д.
+    // Один запуск FFmpeg эффективнее, чем отдельный процесс для каждого кадра.
+    fs.rmSync(outputDir, { recursive: true, force: true });
+    fs.mkdirSync(outputDir, { recursive: true });
+
+    await execFileAsync("ffmpeg", [
+        "-hide_banner", "-loglevel", "error",
+        "-i", filePath,
+        "-vf", "fps=3,scale=640:-2",
+        "-q:v", "4",
+        "-y",
+        path.join(outputDir, "frame-%06d.jpg")
+    ], { maxBuffer: 10 * 1024 * 1024 });
+
+    return fs.readdirSync(outputDir)
+        .filter(name => /^frame-\\d{6}\\.jpg$/i.test(name))
+        .sort()
+        .map(filename => ({
+            filename,
+            // Нумерация начинается с кадра 1, который соответствует времени 0 секунд.
+            time: (Number(filename.match(/\\d+/)[0]) - 1) / 3
+        }));
 }
 
 async function analyzeProject(projectPath, projectId) {
@@ -87,8 +93,13 @@ async function analyzeProject(projectPath, projectId) {
                 const key = fileKey(filename);
                 const frameDir = path.join(analysisDir, key);
                 fs.mkdirSync(frameDir, { recursive: true });
-                const frameNames = await createVideoFrames(filePath, frameDir, item.duration);
-                item.frames = frameNames.map(name => "/api/projects/" + projectId + "/analysis/frames/" + key + "/" + name);
+                const extractedFrames = await createVideoFrames(filePath, frameDir);
+                item.frameRate = 3;
+                item.frameCount = extractedFrames.length;
+                item.frames = extractedFrames.map(frame => ({
+                    time: frame.time,
+                    url: "/api/projects/" + projectId + "/analysis/frames/" + key + "/" + frame.filename
+                }));
             }
             results.push(item);
         } catch (error) {
