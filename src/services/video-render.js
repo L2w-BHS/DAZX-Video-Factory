@@ -112,7 +112,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     const segmentPaths = [];
     const titlePath = path.join(tempDir, "title.txt");
     if (editor.captions.enabled && editor.captions.text.trim()) {
-        fs.writeFileSync(titlePath, editor.captions.text.replace(/[\\r\\n]+/g, " ").slice(0, 180), "utf8");
+        fs.writeFileSync(titlePath, editor.captions.text.replace(/[\r\n]+/g, " ").slice(0, 180), "utf8");
     }
 
     try {
@@ -150,7 +150,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             if (effect.blur > 0) filters.push("gblur=sigma=" + Number(effect.blur.toFixed(2)));
             if (effect.vignette > 0) filters.push("vignette=PI/" + Number((4 + (1 - effect.vignette) * 4).toFixed(2)));
             if (editor.captions.enabled && editor.captions.text.trim()) {
-                const escapedTitlePath = titlePath.replace(/\\\\/g, "/").replace(/^([A-Za-z]):/, "$1\\\\:").replace(/'/g, "\\\\'");
+                const escapedTitlePath = titlePath.split(path.sep).join("/").replace(/^([A-Za-z]):/, "$1\\:");
                 const color = editor.captions.color.slice(1);
                 const outline = editor.captions.outlineColor.slice(1);
                 const y = editor.captions.position === "top" ? "h*0.08"
