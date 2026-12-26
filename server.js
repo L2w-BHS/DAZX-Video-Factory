@@ -559,8 +559,8 @@ app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
                 return raw.isImage || (startTime >= low - 0.01 && endTime <= high + 0.01);
             });
             if (!base) return res.status(400).json({ error: "Нельзя добавить в таймлайн неизвестный исходный файл или выйти за границы выбранной сцены." });
-            const sourceStartTime = Number(raw.sourceStartTime ?? base.sourceStartTime ?? base.startTime);
-            const sourceEndTime = Number(raw.sourceEndTime ?? base.sourceEndTime ?? base.endTime);
+            const sourceStartTime = Number(base.sourceStartTime ?? base.startTime);
+            const sourceEndTime = Number(base.sourceEndTime ?? base.endTime);
             next.push({
                 ...base,
                 ...raw,
