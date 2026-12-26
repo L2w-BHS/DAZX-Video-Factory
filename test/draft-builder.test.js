@@ -119,3 +119,40 @@ test("does not select scenes the vision model marked as unsuitable", t => {
     assert.ok(draft.clips.length > 0);
     assert.ok(draft.clips.every(clip => clip.startTime >= 8));
 });
+
+
+test("preserves vision-model descriptions in draft clips", t => {
+    const projectPath = makeProject(t, [{
+        filename: "mountains.mp4",
+        scenes: [{
+            startTime: 0,
+            endTime: 6,
+            description: "Человек идёт по горной тропе.",
+            action: "Поднимается по склону.",
+            visualQuality: "good",
+            editingSuggestion: "Оставить как выразительный общий план.",
+            mood: "Приключение",
+            keep: true
+        }]
+    }], [{
+        filename: "mountains.mp4",
+        type: "video",
+        status: "ready",
+        frames: []
+    }]);
+    const scenesPath = path.join(projectPath, "analysis", "ai-scenes.json");
+    const source = JSON.parse(fs.readFileSync(scenesPath, "utf8"));
+    source.mode = "groq";
+    source.provider = "Groq";
+    source.model = "qwen/qwen3.8-27b";
+    source.analyzedFrames = 1;
+    fs.writeFileSync(scenesPath, JSON.stringify(source));
+
+    const draft = buildDraft(projectPath, "test-project");
+    assert.equal(draft.mode, "groq");
+    assert.equal(draft.aiProvider, "Groq");
+    assert.equal(draft.analyzedFrames, 1);
+    assert.equal(draft.clips[0].aiDescription, "Человек идёт по горной тропе.");
+    assert.equal(draft.clips[0].aiAction, "Поднимается по склону.");
+    assert.equal(draft.clips[0].aiMood, "Приключение");
+});
