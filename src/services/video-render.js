@@ -151,12 +151,14 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             if (effect.vignette > 0) filters.push("vignette=PI/" + Number((4 + (1 - effect.vignette) * 4).toFixed(2)));
             if (editor.captions.enabled && editor.captions.text.trim()) {
                 const escapedTitlePath = titlePath.split(path.sep).join("/").replace(/^([A-Za-z]):/, "$1\\:");
+                const fontFamily = editor.captions.fontFamily === "Georgia" ? "serif"
+                    : editor.captions.fontFamily === "Courier New" ? "monospace" : "sans-serif";
                 const color = editor.captions.color.slice(1);
                 const outline = editor.captions.outlineColor.slice(1);
                 const y = editor.captions.position === "top" ? "h*0.08"
                     : editor.captions.position === "center" ? "(h-text_h)/2" : "h*0.82-text_h/2";
                 filters.push("drawtext=textfile='" + escapedTitlePath + "':fontcolor=0x" + color +
-                    ":font=\x27" + editor.captions.fontFamily + "\x27:fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
+                    ":font=\x27" + fontFamily + "\x27:fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
                     ":bordercolor=0x" + outline + ":x=(w-text_w)/2:y=" + y);
             }
             filters.push("format=yuv420p");
