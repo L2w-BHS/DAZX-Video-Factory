@@ -99,3 +99,23 @@ test("reports a clear error when scene analysis is missing", t => {
         /Сначала выполните поиск смен сцен/
     );
 });
+
+
+test("does not select scenes Gemini marked as unsuitable", t => {
+    const projectPath = makeProject(t, [{
+        filename: "moments.mp4",
+        scenes: [
+            { startTime: 0, endTime: 6, keep: false },
+            { startTime: 8, endTime: 14, keep: true }
+        ]
+    }], [{
+        filename: "moments.mp4",
+        type: "video",
+        status: "ready",
+        frames: []
+    }]);
+
+    const draft = buildDraft(projectPath, "test-project");
+    assert.ok(draft.clips.length > 0);
+    assert.ok(draft.clips.every(clip => clip.startTime >= 8));
+});
