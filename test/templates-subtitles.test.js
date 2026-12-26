@@ -5,6 +5,7 @@ const os = require("os");
 const path = require("path");
 const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = require("../src/services/templates");
 const { segmentsToSrt, formatSrtTime } = require("../src/services/subtitles");
+const { makeClipSrt } = require("../src/services/video-render");
 
 test("built-in editing templates are available", () => {
     const templates = readTemplates(os.tmpdir());
@@ -37,4 +38,23 @@ test("subtitle words are exported to valid SRT timestamps", () => {
     assert.match(srt, /00:00:00,100 --> 00:00:00,600/);
     assert.match(srt, /Привет/);
     assert.match(srt, /мир/);
+});
+
+
+test("subtitle timing is clipped to the selected source range and reset for each clip", () => {
+    const srt = makeClipSrt([
+        { filename: "source.mp4", start: 9.5, end: 9.9, text: "До" },
+        { filename: "source.mp4", start: 10, end: 10.1, text: "Привет" },
+        { filename: "source.mp4", start: 10.2, end: 10.3, text: "как" },
+        { filename: "source.mp4", start: 10.4, end: 10.5, text: "твои" },
+        { filename: "source.mp4", start: 10.6, end: 10.7, text: "дела" },
+        { filename: "source.mp4", start: 10.7, end: 10.8, text: "сегодня" },
+        { filename: "other.mp4", start: 10, end: 10.5, text: "Чужой" },
+        { filename: "source.mp4", start: 11.8, end: 12.2, text: "После" }
+    ], { filename: "source.mp4", startTime: 10, endTime: 12 });
+    assert.match(srt, /00:00:00,000 --> 00:00:00,800/);
+    assert.match(srt, /Привет как твои дела сегодня/);
+    assert.match(srt, /00:00:01,800 --> 00:00:02,000/);
+    assert.match(srt, /После/);
+    assert.doesNotMatch(srt, /До|Чужой/);
 });
