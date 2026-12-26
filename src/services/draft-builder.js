@@ -11,8 +11,12 @@ function scoreScene(scene) {
     const duration = Number(scene.endTime) - Number(scene.startTime);
     if (!Number.isFinite(duration) || duration < 1.2) return -1;
 
-    if (duration <= 8) return 100 - Math.abs(duration - 5) * 4;
-    return Math.max(20, 80 - (duration - 8) * 5);
+    const durationScore = duration <= 8
+        ? 100 - Math.abs(duration - 5) * 4
+        : Math.max(20, 80 - (duration - 8) * 5);
+    const qualityAdjustment = scene.visualQuality === "good" ? 12
+        : scene.visualQuality === "poor" ? -35 : 0;
+    return durationScore + qualityAdjustment;
 }
 
 function addToGroup(groups, filename, clip) {
@@ -122,7 +126,13 @@ function buildDraft(projectPath, projectId) {
                     endTime,
                     duration: Number(duration.toFixed(2)),
                     score: Number(sceneScore.toFixed(1)),
-                    previewUrl: nearest ? nearest.url : scene.previewUrl || null
+                    previewUrl: nearest ? nearest.url : scene.previewUrl || null,
+                    aiAnalyzed: source.mode === "groq",
+                    aiDescription: source.mode === "groq" ? String(scene.description || "") : "",
+                    aiAction: source.mode === "groq" ? String(scene.action || "") : "",
+                    aiVisualQuality: source.mode === "groq" ? String(scene.visualQuality || "") : "",
+                    aiEditingSuggestion: source.mode === "groq" ? String(scene.editingSuggestion || "") : "",
+                    aiMood: source.mode === "groq" ? String(scene.mood || "") : ""
                 });
             }
         }
@@ -162,6 +172,9 @@ function buildDraft(projectPath, projectId) {
         createdAt: new Date().toISOString(),
         status: "draft",
         mode: source.mode || "local",
+        aiProvider: source.mode === "groq" ? "Groq" : null,
+        aiModel: source.model || null,
+        analyzedFrames: Number(source.analyzedFrames || 0),
         targetDuration: TARGET_SECONDS,
         totalDuration: Number(total.toFixed(2)),
         clips: timeline,
