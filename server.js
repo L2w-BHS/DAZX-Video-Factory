@@ -219,6 +219,40 @@ app.post("/api/projects", (req, res) => {
     }
 });
 
+// Полное удаление проекта и всех его материалов
+app.delete("/api/projects/:id", (req, res) => {
+    try {
+        if (!safeId(req.params.id)) {
+            return res.status(400).json({ error: "Некорректный ID проекта" });
+        }
+
+        const active = renderJobs.get(req.params.id);
+        if (active && active.status === "processing") {
+            return res.status(409).json({
+                error: "Нельзя удалить проект во время сборки видео. Дождитесь завершения экспорта."
+            });
+        }
+
+        const projectPath = path.resolve(PROJECTS_DIR, req.params.id);
+        const projectsRoot = path.resolve(PROJECTS_DIR);
+        if (!projectPath.startsWith(projectsRoot + path.sep)) {
+            return res.status(400).json({ error: "Некорректный путь проекта" });
+        }
+
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) {
+            return res.status(404).json({ error: "Проект не найден" });
+        }
+
+        fs.rmSync(projectPath, { recursive: true, force: false });
+        renderJobs.delete(req.params.id);
+
+        res.json({ success: true, deletedId: req.params.id });
+    } catch (error) {
+        console.error("Ошибка удаления проекта:", error);
+        res.status(500).json({ error: "Не удалось удалить проект и его файлы" });
+    }
+});
+
 app.post(
     "/api/projects/:id/upload",
     (req, res, next) => {
