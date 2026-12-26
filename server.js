@@ -377,7 +377,7 @@ app.post("/api/projects/:id/render", (req, res) => {
         res.status(202).json(initial);
 
         renderProject(projectPath, req.params.id, update => {
-            const next = { ...initial, ...update, status: "processing" };
+            const next = { ...initial, ...update, status: update.status === "completed" ? "completed" : "processing" };
             renderJobs.set(req.params.id, next);
             fs.writeFileSync(statusPath, JSON.stringify(next, null, 2), "utf8");
         }).then(result => {
@@ -420,7 +420,7 @@ app.get("/api/projects/:id/rendered", (req, res) => {
     }
     const outputPath = path.join(PROJECTS_DIR, req.params.id, "renders", status.filename);
     if (!fs.existsSync(outputPath)) return res.status(404).json({ error: "Файл видео не найден" });
-    res.download(outputPath, status.filename);
+    res.sendFile(outputPath, { headers: { "Content-Disposition": "inline" } });
 });
 
 app.get("/api/projects/:id/ai-scenes", (req, res) => {
