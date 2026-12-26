@@ -125,7 +125,7 @@ app.get("/api/status", async (req, res) => {
         ffmpeg: ffmpeg.installed ? "online" : "not_installed",
         ffmpeg_version: ffmpeg.version,
         yandex: "not_connected",
-        ai: "not_connected",
+        ai: process.env.OPENAI_API_KEY ? "configured" : "not_connected",
         telegram: "not_connected"
     });
 });
