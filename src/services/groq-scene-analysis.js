@@ -30,11 +30,12 @@ function parseModelJson(value) {
     return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-async function askGroq(model, apiKey, frames) {
+async function askGroq(model, apiKey, frames, styleInstructions = "") {
     const content = [{
         type: "text",
         text: [
             "Ты профессиональный видеомонтажёр. Проанализируй кадры из одного исходного видео.",
+            styleInstructions ? "Учитывай профиль стиля проекта при оценке кадров и рекомендациях: " + styleInstructions : "",
             "Для каждого кадра верни короткое конкретное описание видимого содержания, действие и рекомендацию для монтажа.",
             "Не выдумывай объекты или события, которых нельзя уверенно увидеть. Если кадр размыт или непонятен, укажи это.",
             "Верни только JSON: { \"frames\": [ { \"index\": 1, \"description\": \"...\", \"action\": \"...\", \"visualQuality\": \"good|normal|poor\", \"keep\": true, \"editingSuggestion\": \"...\", \"mood\": \"...\" } ] }.",
@@ -104,6 +105,19 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
     const mediaAnalysis = JSON.parse(fs.readFileSync(analysisPath, "utf8"));
     const mediaByName = new Map((mediaAnalysis.files || []).map(item => [item.filename, item]));
     let analyzedFrames = 0;
+    let styleInstructions = "";
+    try {
+        const project = JSON.parse(fs.readFileSync(path.join(projectPath, "project.json"), "utf8"));
+        const profile = project.styleProfile;
+        if (profile) {
+            styleInstructions = [
+                profile.name,
+                profile.description,
+                profile.editingRules,
+                ...(Array.isArray(profile.feedback) ? profile.feedback.slice(-12).map(item => item.note) : [])
+            ].filter(Boolean).join("\n").slice(0, 3500);
+        }
+    } catch (_) {}
 
     for (const video of result.videos || []) {
         if (video.error || !Array.isArray(video.scenes) || !video.scenes.length) continue;
@@ -131,7 +145,7 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
         let videoAnalyzedFrames = 0;
         for (let offset = 0; offset < samples.length; offset += IMAGES_PER_REQUEST) {
             const batch = samples.slice(offset, offset + IMAGES_PER_REQUEST);
-            const response = await askGroq(model, apiKey, batch);
+            const response = await askGroq(model, apiKey, batch, styleInstructions);
             const descriptions = Array.isArray(response.frames) ? response.frames : [];
 
             for (const description of descriptions) {
