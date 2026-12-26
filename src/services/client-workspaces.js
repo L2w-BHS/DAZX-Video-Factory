@@ -231,8 +231,8 @@ function createProjectFromClient(storageDir, projectsDir, clientId, input = {}) 
         throw error;
     }
 
-    const style = input.styleId
-        ? client.styles.find(item => item.id === input.styleId)
+    const style = Object.prototype.hasOwnProperty.call(input, "styleId")
+        ? (input.styleId ? client.styles.find(item => item.id === input.styleId) : null)
         : client.styles[0] || null;
     if (input.styleId && !style) {
         const error = new Error("Выбранный стиль не найден.");
