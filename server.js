@@ -88,6 +88,16 @@ function safeId(value) {
     return /^[a-f0-9-]{36}$/i.test(value);
 }
 
+function rejectWhileRendering(req, res, next) {
+    const active = renderJobs.get(req.params.id);
+    if (active && active.status === "processing") {
+        return res.status(409).json({
+            error: "Дождитесь завершения сборки видео, прежде чем запускать подготовку заново."
+        });
+    }
+    next();
+}
+
 const storage = multer.diskStorage({
     destination: (req, file, callback) => {
         if (!safeId(req.params.id)) {
@@ -341,7 +351,7 @@ app.get("/project/:id", (req, res) => {
 });
 
 // Анализ материалов проекта: метаданные и кадры из каждого видео
-app.post("/api/projects/:id/analyze", async (req, res) => {
+app.post("/api/projects/:id/analyze", rejectWhileRendering, async (req, res) => {
     try {
         if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
         const projectPath = path.join(PROJECTS_DIR, req.params.id);
@@ -354,7 +364,7 @@ app.post("/api/projects/:id/analyze", async (req, res) => {
     }
 });
 
-app.post("/api/projects/:id/ai-scenes", async (req, res) => {
+app.post("/api/projects/:id/ai-scenes", rejectWhileRendering, async (req, res) => {
     try {
         if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
         const projectPath = path.join(PROJECTS_DIR, req.params.id);
@@ -367,7 +377,7 @@ app.post("/api/projects/:id/ai-scenes", async (req, res) => {
     }
 });
 
-app.post("/api/projects/:id/draft", (req, res) => {
+app.post("/api/projects/:id/draft", rejectWhileRendering, (req, res) => {
     try {
         if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
         const projectPath = path.join(PROJECTS_DIR, req.params.id);
