@@ -4,19 +4,57 @@ const path = require("path");
 const TARGET_SECONDS = 90;
 const MAX_SECONDS = 120;
 const SHOT_SECONDS = 6;
-
-function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-}
+const MAX_CLIPS = 30;
 
 function scoreScene(scene) {
     const duration = Number(scene.endTime) - Number(scene.startTime);
     if (!Number.isFinite(duration) || duration < 1.2) return -1;
 
-    // Без распознавания содержимого оцениваем только пригодность отрезка по длине.
-    if (duration >= 2.5 && duration <= 8) return 100 - Math.abs(duration - 5) * 4;
-    if (duration < 2.5) return 55 + duration * 8;
+    if (duration <= 8) return 100 - Math.abs(duration - 5) * 4;
     return Math.max(20, 80 - (duration - 8) * 5);
+}
+
+function addToGroup(groups, filename, clip) {
+    if (!groups.has(filename)) groups.set(filename, []);
+    groups.get(filename).push(clip);
+}
+
+function selectBalanced(groups) {
+    const queues = [...groups.values()].map(items =>
+        items.sort((a, b) => b.score - a.score || a.startTime - b.startTime)
+    );
+    const positions = queues.map(() => 0);
+    const selected = [];
+    let total = 0;
+
+    // Берём фрагменты по очереди из разных исходников, чтобы один длинный файл
+    // не занял весь ролик, если пользователь добавил несколько материалов.
+    while (selected.length < MAX_CLIPS && total < TARGET_SECONDS) {
+        let addedInRound = false;
+
+        for (let index = 0; index < queues.length; index += 1) {
+            const queue = queues[index];
+            while (
+                positions[index] < queue.length &&
+                total + queue[positions[index]].duration > MAX_SECONDS
+            ) {
+                positions[index] += 1;
+            }
+
+            if (positions[index] >= queue.length) continue;
+            const clip = queue[positions[index]];
+            positions[index] += 1;
+            selected.push(clip);
+            total += clip.duration;
+            addedInRound = true;
+
+            if (total >= TARGET_SECONDS || selected.length >= MAX_CLIPS) break;
+        }
+
+        if (!addedInRound) break;
+    }
+
+    return selected;
 }
 
 function buildDraft(projectPath, projectId) {
@@ -33,40 +71,56 @@ function buildDraft(projectPath, projectId) {
     const mediaAnalysis = fs.existsSync(mediaAnalysisPath)
         ? JSON.parse(fs.readFileSync(mediaAnalysisPath, "utf8"))
         : { files: [] };
-    const framesByFile = new Map((mediaAnalysis.files || []).map(item => [item.filename, item.frames || []]));
+    const framesByFile = new Map((mediaAnalysis.files || []).map(item => [
+        item.filename,
+        item.frames || []
+    ]));
+
     const indexPath = path.join(projectPath, "files-index.json");
     let fileIndex = {};
     if (fs.existsSync(indexPath)) {
-        try { fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
+        try {
+            fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+        } catch (_) {
+            fileIndex = {};
+        }
     }
-    const candidates = [];
+
+    const groups = new Map();
 
     for (const video of source.videos || []) {
         if (video.error) continue;
+
         for (const scene of video.scenes || []) {
-            const score = scoreScene(scene);
-            if (score < 0) continue;
+            const sceneScore = scoreScene(scene);
+            if (sceneScore < 0) continue;
 
             const sourceStart = Number(scene.startTime);
             const sourceEnd = Number(scene.endTime);
-            const sourceDuration = sourceEnd - sourceStart;
-            // Длинную сцену разбиваем на короткие самостоятельные планы.
+            if (!Number.isFinite(sourceStart) || !Number.isFinite(sourceEnd) || sourceEnd <= sourceStart) continue;
+
+            const frames = framesByFile.get(video.filename) || [];
             for (let offset = sourceStart; offset < sourceEnd; offset += SHOT_SECONDS) {
                 const duration = Math.min(SHOT_SECONDS, sourceEnd - offset);
                 if (duration < 1.2) continue;
-                const startTime = clamp(offset, sourceStart, sourceEnd - duration);
-                const midpoint = startTime + duration / 2;
-                const frames = framesByFile.get(video.filename) || [];
+
+                const startTime = Number(offset.toFixed(2));
+                const endTime = Number((offset + duration).toFixed(2));
+                const midpoint = (startTime + endTime) / 2;
                 const nearest = frames.reduce((best, frame) =>
                     !best || Math.abs(Number(frame.time) - midpoint) < Math.abs(Number(best.time) - midpoint)
-                        ? frame : best, null);
-                candidates.push({
+                        ? frame
+                        : best,
+                    null
+                );
+
+                addToGroup(groups, video.filename, {
                     filename: video.filename,
                     displayName: fileIndex[video.filename] || video.filename,
-                    startTime: Number(startTime.toFixed(2)),
-                    endTime: Number((startTime + duration).toFixed(2)),
+                    startTime,
+                    endTime,
                     duration: Number(duration.toFixed(2)),
-                    score: Number(scoreScene({ startTime: 0, endTime: duration }).toFixed(1)),
+                    score: Number(sceneScore.toFixed(1)),
                     previewUrl: nearest ? nearest.url : scene.previewUrl || null
                 });
             }
@@ -76,7 +130,8 @@ function buildDraft(projectPath, projectId) {
     // Фотографии превращаются в короткие неподвижные планы по 4 секунды.
     for (const imageFile of mediaAnalysis.files || []) {
         if (imageFile.type !== "image" || imageFile.status !== "ready") continue;
-        candidates.push({
+
+        addToGroup(groups, imageFile.filename, {
             filename: imageFile.filename,
             displayName: fileIndex[imageFile.filename] || imageFile.filename,
             startTime: 0,
@@ -88,27 +143,14 @@ function buildDraft(projectPath, projectId) {
         });
     }
 
-    if (!candidates.length) {
+    if (![...groups.values()].some(items => items.length)) {
         const error = new Error("Не нашлось подходящих фрагментов. Проверьте, что видео проанализировано.");
         error.statusCode = 400;
         throw error;
     }
 
-    // Сначала берём наиболее подходящие по длительности фрагменты.
-    candidates.sort((a, b) => b.score - a.score || a.filename.localeCompare(b.filename) || a.startTime - b.startTime);
-    const selected = [];
-    let total = 0;
-
-    for (const item of candidates) {
-        if (selected.length >= 30 || total + item.duration > MAX_SECONDS) continue;
-        selected.push(item);
-        total += item.duration;
-        if (total >= TARGET_SECONDS) break;
-    }
-
-    // Возвращаем выбранные отрезки в естественный порядок исходников.
-    selected.sort((a, b) => a.filename.localeCompare(b.filename) || a.startTime - b.startTime);
-
+    const selected = selectBalanced(groups);
+    const total = selected.reduce((sum, item) => sum + item.duration, 0);
     const timeline = selected.map((item, index) => ({
         ...item,
         order: index + 1
@@ -123,15 +165,14 @@ function buildDraft(projectPath, projectId) {
         totalDuration: Number(total.toFixed(2)),
         clips: timeline,
         notes: [
-            "Это предварительный план, а не готовый видеофайл.",
-            "Сцены отобраны по длительности: содержимое кадров пока не распознаётся.",
-            "Перед монтажом можно изменить порядок и исключить неподходящие фрагменты."
+            "Фрагменты распределены между исходными файлами, чтобы в ролике было больше разнообразия.",
+            "Подбор учитывает длительность сцен и не распознаёт содержание видео нейросетью.",
+            "Перед сборкой можно поменять порядок или убрать неподходящие фрагменты."
         ]
     };
 
-    const outputDir = path.join(projectPath, "analysis");
-    fs.mkdirSync(outputDir, { recursive: true });
-    fs.writeFileSync(path.join(outputDir, "draft.json"), JSON.stringify(draft, null, 2), "utf8");
+    fs.mkdirSync(analysisDir, { recursive: true });
+    fs.writeFileSync(path.join(analysisDir, "draft.json"), JSON.stringify(draft, null, 2), "utf8");
     return draft;
 }
 
