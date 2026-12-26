@@ -323,7 +323,7 @@ app.get("/api/projects/:id/analysis", (req, res) => {
 });
 
 app.get("/api/projects/:id/analysis/frames/:fileKey/:filename", (req, res) => {
-    if (!safeId(req.params.id) || !/^[a-f0-9]{20}$/.test(req.params.fileKey) || !/^frame-\d{2}\.jpg$/.test(req.params.filename)) {
+    if (!safeId(req.params.id) || !/^[a-f0-9]{20}$/.test(req.params.fileKey) || !/^frame-\d{6}\.jpg$/.test(req.params.filename)) {
         return res.status(400).json({ error: "Некорректный адрес кадра" });
     }
     const framePath = path.join(PROJECTS_DIR, req.params.id, "analysis", req.params.fileKey, req.params.filename);
