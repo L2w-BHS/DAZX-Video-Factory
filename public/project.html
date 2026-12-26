@@ -234,7 +234,21 @@ function renderAnalysis(data) {
     if(item.audio&&item.audio.codec)details.push("Звук: "+item.audio.codec);
     if(item.message)details.push(item.message);
     const meta=document.createElement("div");meta.className="analysis-meta";meta.textContent=details.join(" · ")||"Основные данные файла получены.";row.append(meta);
-    if(item.frames&&item.frames.length){const frames=document.createElement("div");frames.className="frames";item.frames.forEach(url=>{const image=document.createElement("img");image.src=url;image.alt="Кадр из видео";image.loading="lazy";frames.append(image);});row.append(frames);}
+    if(item.frames&&item.frames.length){
+      const frameInfo=document.createElement("div");frameInfo.className="analysis-meta";
+      frameInfo.textContent="Кадров извлечено: "+item.frames.length+" · 3 кадра в секунду";
+      row.append(frameInfo);
+      const frames=document.createElement("div");frames.className="frames";
+      item.frames.forEach(frame=>{
+        const url=typeof frame==="string"?frame:frame.url;
+        const image=document.createElement("img");image.src=url;image.alt="Кадр из видео";image.loading="lazy";
+        if(frame&&typeof frame==="object"&&Number.isFinite(frame.time)){
+          image.title="Время: "+frame.time.toFixed(3)+" сек";
+        }
+        frames.append(image);
+      });
+      row.append(frames);
+    }
     root.append(row);
   });
 }
