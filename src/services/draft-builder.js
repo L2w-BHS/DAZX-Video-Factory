@@ -92,6 +92,16 @@ function buildDraft(projectPath, projectId) {
     }
 
     const groups = new Map();
+    let shotSeconds = SHOT_SECONDS;
+    let projectStyle = null;
+    try {
+        const project = JSON.parse(fs.readFileSync(path.join(projectPath, "project.json"), "utf8"));
+        projectStyle = project.styleProfile || null;
+        const suggested = Number(projectStyle?.analysis?.averageShotSeconds);
+        if (Number.isFinite(suggested) && suggested >= 1.5 && suggested <= 20) {
+            shotSeconds = suggested;
+        }
+    } catch (_) {}
 
     for (const video of source.videos || []) {
         if (video.error) continue;
@@ -105,8 +115,8 @@ function buildDraft(projectPath, projectId) {
             if (!Number.isFinite(sourceStart) || !Number.isFinite(sourceEnd) || sourceEnd <= sourceStart) continue;
 
             const frames = framesByFile.get(video.filename) || [];
-            for (let offset = sourceStart; offset < sourceEnd; offset += SHOT_SECONDS) {
-                const duration = Math.min(SHOT_SECONDS, sourceEnd - offset);
+            for (let offset = sourceStart; offset < sourceEnd; offset += shotSeconds) {
+                const duration = Math.min(shotSeconds, sourceEnd - offset);
                 if (duration < 1.2) continue;
 
                 const startTime = Number(offset.toFixed(2));
@@ -183,7 +193,8 @@ function buildDraft(projectPath, projectId) {
             source.mode === "groq"
                 ? "Содержание выбранных кадров распознано Groq; границы сцен найдены локально с помощью FFmpeg."
                 : "Подбор учитывает длительность сцен и локальные смены изображения.",
-            "Перед сборкой можно поменять порядок или убрать неподходящие фрагменты."
+            "Перед сборкой можно поменять порядок или убрать неподходящие фрагменты.",
+            projectStyle ? "Применён профиль стиля: " + String(projectStyle.name || "Без названия") + ". Целевая длина плана: " + shotSeconds.toFixed(1) + " сек." : "Использованы стандартные настройки темпа."
         ]
     };
 
