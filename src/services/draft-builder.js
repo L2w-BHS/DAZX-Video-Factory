@@ -7,6 +7,7 @@ const SHOT_SECONDS = 6;
 const MAX_CLIPS = 30;
 
 function scoreScene(scene) {
+    if (scene.keep === false) return -1;
     const duration = Number(scene.endTime) - Number(scene.startTime);
     if (!Number.isFinite(duration) || duration < 1.2) return -1;
 
@@ -160,13 +161,15 @@ function buildDraft(projectPath, projectId) {
         projectId,
         createdAt: new Date().toISOString(),
         status: "draft",
-        mode: "local",
+        mode: source.mode || "local",
         targetDuration: TARGET_SECONDS,
         totalDuration: Number(total.toFixed(2)),
         clips: timeline,
         notes: [
             "Фрагменты распределены между исходными файлами, чтобы в ролике было больше разнообразия.",
-            "Подбор учитывает длительность сцен и не распознаёт содержание видео нейросетью.",
+            source.mode === "gemini"
+                ? "Содержание кадров распознано Gemini; границы сцен найдены локально с помощью FFmpeg."
+                : "Подбор учитывает длительность сцен и локальные смены изображения.",
             "Перед сборкой можно поменять порядок или убрать неподходящие фрагменты."
         ]
     };
