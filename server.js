@@ -98,6 +98,21 @@ function safeId(value) {
     return /^[a-f0-9-]{36}$/i.test(value);
 }
 
+// Сбрасываем результаты анализа, но сохраняем настройки оформления проекта.
+function invalidateAnalysis(projectPath) {
+    const analysisDir = path.join(projectPath, "analysis");
+    const settingsPath = path.join(analysisDir, "editor-settings.json");
+    let savedSettings = null;
+    if (fs.existsSync(settingsPath)) {
+        try { savedSettings = fs.readFileSync(settingsPath, "utf8"); } catch (_) {}
+    }
+    fs.rmSync(analysisDir, { recursive: true, force: true });
+    if (savedSettings !== null) {
+        fs.mkdirSync(analysisDir, { recursive: true });
+        fs.writeFileSync(settingsPath, savedSettings, "utf8");
+    }
+}
+
 function rejectWhileRendering(req, res, next) {
     const active = renderJobs.get(req.params.id);
     if (active && active.status === "processing") {
@@ -322,7 +337,7 @@ app.post(
             } catch (_) {}
         }
         // Новые исходники делают прежний анализ и черновик устаревшими.
-        fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
+        invalidateAnalysis(projectPath);
         renderJobs.delete(req.params.id);
         res.status(201).json({
             success: true,
@@ -423,7 +438,7 @@ app.put("/api/projects/:id/media-selection", rejectWhileRendering, (req, res) =>
             }
         }
         fs.writeFileSync(path.join(projectPath, "media-selection.json"), JSON.stringify(names, null, 2), "utf8");
-        fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
+        invalidateAnalysis(projectPath);
         renderJobs.delete(req.params.id);
         res.json({ success: true, selected: names.length });
     } catch (error) {
@@ -459,7 +474,7 @@ app.delete("/api/projects/:id/files/:filename", rejectWhileRendering, (req, res)
             delete index[filename];
             fs.writeFileSync(indexPath, JSON.stringify(index, null, 2), "utf8");
         }
-        fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
+        invalidateAnalysis(projectPath);
         res.json({ success: true, deleted: filename, message: "Материал удалён. Анализ проекта нужно выполнить заново." });
     } catch (error) {
         console.error("Ошибка удаления материала:", error);
