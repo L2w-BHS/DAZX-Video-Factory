@@ -24,6 +24,10 @@ function makeClipSrt(words, clip) {
 function escapeFilterPath(value) {
     return path.resolve(value).replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
+function toAssColor(value) {
+    const hex = String(value || "#FFFFFF").replace("#", "");
+    return "&H00" + hex.slice(4, 6) + hex.slice(2, 4) + hex.slice(0, 2);
+}
 
 function run(command, args) {
     return new Promise((resolve, reject) => {
@@ -187,7 +191,15 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                     const subtitlePath = path.join(tempDir, "subtitles-" + String(index + 1).padStart(3, "0") + ".srt");
                     fs.writeFileSync(subtitlePath, srt, "utf8");
                     const subtitleFile = escapeFilterPath(subtitlePath);
-                    filters.push("subtitles=filename='" + subtitleFile + "':force_style='FontName=Arial,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00B591ED,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=34'");
+                    const captionStyle = editor.captions;
+                    const fontName = captionStyle.fontFamily === "Courier New" ? "Courier New" : captionStyle.fontFamily;
+                    const alignment = captionStyle.position === "top" ? 8 : captionStyle.position === "center" ? 5 : 2;
+                    const fontSize = Math.max(14, Math.round(captionStyle.fontSize * 0.62));
+                    const outlineWidth = Math.max(1, Math.min(6, captionStyle.outlineWidth));
+                    filters.push("subtitles=filename='" + subtitleFile + "':force_style='FontName=" + fontName +
+                        ",FontSize=" + fontSize + ",PrimaryColour=" + toAssColor(captionStyle.color) +
+                        ",OutlineColour=" + toAssColor(captionStyle.outlineColor) +
+                        ",BorderStyle=1,Outline=" + outlineWidth + ",Shadow=1,Alignment=" + alignment + ",MarginV=34'");
                 }
             }
             filters.push("format=yuv420p");
