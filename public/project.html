@@ -192,8 +192,23 @@ function showProgress(title,message,percent=0){$("progress-card").style.display=
 function hideProgress(){$("progress-card").style.display="none";}
 function resetWorkflow(){document.querySelectorAll(".workflow-item").forEach((item,index)=>{item.className="workflow-item";item.querySelector(".workflow-icon").textContent=String(index+1);item.querySelector(".workflow-state").textContent="Ожидает";});}
 function setWorkflowStage(number,state){const item=document.querySelector('.workflow-item[data-work="'+number+'"]');if(!item)return;item.className="workflow-item "+state;item.querySelector(".workflow-icon").textContent=state==="done"?"✓":state==="error"?"!":String(number);item.querySelector(".workflow-state").textContent=state==="done"?"Готово":state==="active"?"Выполняется":state==="error"?"Не удалось":"Ожидает";}
+function hasSelectedVisuals(){return projectFiles.some(file=>file.selected!==false&&["Видео","Фото"].includes(fileKind(file.name)[0]));}
+async function setAssetSelected(file,checked){
+  const key=file.storedName||file.name;
+  const selected=projectFiles.filter(item=>item.selected!==false).map(item=>item.storedName||item.name);
+  const next=checked?[...new Set([...selected,key])]:selected.filter(name=>name!==key);
+  if(!next.length){notice("Нужно оставить хотя бы один выбранный материал.",true);renderAllFiles();return;}
+  try{
+    const response=await fetch(api+"/media-selection",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({files:next})});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось сохранить выбор исходников");
+    const chosen=new Set(next);projectFiles.forEach(item=>item.selected=chosen.has(item.storedName||item.name));
+    $("review-card").style.display="none";$("result-card").style.display="none";currentDraft=null;
+    renderAllFiles();$("prepare-button").disabled=!hasSelectedVisuals();
+    notice("Выбор сохранён. При следующей подготовке будут использованы только отмеченные материалы.");
+  }catch(error){notice(error.message,true);renderAllFiles();}
+}
 function fileKind(name){const ext=name.split(".").pop().toLowerCase();if(["mp4","mov","mkv","avi","webm","m4v","mpeg","mpg"].includes(ext))return["Видео","▶"];if(["mp3","wav","m4a","aac","ogg","flac","opus"].includes(ext))return["Аудио","♫"];if(["jpg","jpeg","png","webp","gif","bmp","tiff","avif"].includes(ext))return["Фото","▧"];return["Файл","▤"];}
-function renderSelected(){const root=$("selected-files");root.innerHTML="";selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("upload-button").disabled=!selectedFiles.length;$("prepare-button").disabled=!projectFiles.some(file=>["Видео","Фото"].includes(fileKind(file.name)[0]));}
+function renderSelected(){const root=$("selected-files");root.innerHTML="";selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("upload-button").disabled=!selectedFiles.length;$("prepare-button").disabled=!hasSelectedVisuals();}
 function renderAllFiles(){
   const root=$("all-files");root.innerHTML="";
   const query=($("asset-search")?.value||"").trim().toLowerCase();
@@ -213,8 +228,11 @@ function renderAllFiles(){
     else{const icon=document.createElement("span");icon.className="asset-placeholder";icon.textContent=fileKind(file.name)[1];preview.append(icon);}
     const meta=document.createElement("div");meta.className="asset-meta";
     const title=document.createElement("div");title.className="asset-title";title.textContent=file.name;
-    const sub=document.createElement("div");sub.className="asset-sub";const details=[];if(Number(file.duration)>0)details.push(formatTime(file.duration));if(file.width&&file.height)details.push(file.width+"×"+file.height);if(file.fps)details.push(file.fps+" FPS");if(file.frameCount)details.push(file.frameCount+" кадров");const state=file.analysisStatus==="ready"?"Проверен":file.analysisStatus==="error"?"Ошибка анализа":"Не проверен";sub.textContent=[kind,formatSize(file.size),...details,state].join(" · ")+(file.modifiedAt?" · "+new Date(file.modifiedAt).toLocaleDateString("ru-RU"):"");
-    meta.append(title,sub);
+    const sub=document.createElement("div");sub.className="asset-sub";const details=[];if(Number(file.duration)>0)details.push(formatTime(file.duration));if(file.width&&file.height)details.push(file.width+"×"+file.height);if(file.fps)details.push(file.fps+" FPS");if(file.frameCount)details.push(file.frameCount+" кадров");const state=file.analysisStatus==="ready"?"Проверен":file.analysisStatus==="error"?"Ошибка анализа":"Не проверен";sub.textContent=[kind,formatSize(file.size),...details,state].join(" ·")+(file.modifiedAt?" · "+new Date(file.modifiedAt).toLocaleDateString("ru-RU"):"");
+    const useLabel=document.createElement("label");useLabel.style.cssText="display:flex;align-items:center;gap:7px;margin-top:9px;font-size:10px;color:var(--muted)";
+    const useCheck=document.createElement("input");useCheck.type="checkbox";useCheck.checked=file.selected!==false;useCheck.addEventListener("change",()=>setAssetSelected(file,useCheck.checked));
+    const useText=document.createElement("span");useText.textContent="Использовать в монтаже";useLabel.append(useCheck,useText);
+    meta.append(title,sub,useLabel);
     const actions=document.createElement("div");actions.className="asset-actions";actions.style.justifyContent="space-between";
     const download=document.createElement("a");download.className="asset-download";download.href=url;download.download=file.name;download.textContent="Скачать";
     const remove=document.createElement("button");remove.className="asset-delete";remove.textContent="Удалить";remove.addEventListener("click",()=>deleteAsset(file));
@@ -284,7 +302,7 @@ async function prepareProject(){
     setStep(1);
     notice(error.message,true);
   }finally{
-    button.disabled=!projectFiles.some(f=>["Видео","Фото"].includes(fileKind(f.name)[0]));
+    button.disabled=!hasSelectedVisuals();
     $("upload-button").disabled=!selectedFiles.length;
   }
 }
