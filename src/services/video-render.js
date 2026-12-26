@@ -67,6 +67,17 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         }
     }
 
+    let musicPath = null;
+    if (draft.musicFilename) {
+        if (path.basename(draft.musicFilename) !== draft.musicFilename) {
+            throw new Error("Некорректное имя фоновой аудиодорожки.");
+        }
+        musicPath = path.join(filesDir, draft.musicFilename);
+        if (!fs.existsSync(musicPath) || !fs.statSync(musicPath).isFile() || !(await hasAudio(musicPath))) {
+            throw new Error("Не удалось прочитать выбранный аудиофайл.");
+        }
+    }
+
     const renderDir = path.join(projectPath, "renders");
     fs.mkdirSync(renderDir, { recursive: true });
     const jobId = Date.now().toString(36);
@@ -122,11 +133,26 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         ).join("\n");
         fs.writeFileSync(listPath, concatText, "utf8");
         onProgress({ progress: 88, message: "Соединяем фрагменты в один ролик…" });
+        const joinedPath = musicPath ? path.join(tempDir, "joined.mp4") : outputPath;
         await run("ffmpeg", [
             "-hide_banner", "-loglevel", "error",
             "-f", "concat", "-safe", "0", "-i", listPath,
-            "-c", "copy", "-movflags", "+faststart", "-y", outputPath
+            "-c", "copy", "-movflags", "+faststart", "-y", joinedPath
         ]);
+
+        if (musicPath) {
+            onProgress({ progress: 95, message: "Добавляем выбранную фоновую музыку…" });
+            await run("ffmpeg", [
+                "-hide_banner", "-loglevel", "error",
+                "-i", joinedPath,
+                "-stream_loop", "-1", "-i", musicPath,
+                "-filter_complex",
+                "[0:a]volume=1[original];[1:a]volume=0.16,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+                "-map", "0:v:0", "-map", "[aout]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-shortest", "-movflags", "+faststart", "-y", outputPath
+            ]);
+        }
 
         const result = {
             status: "completed",
