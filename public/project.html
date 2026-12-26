@@ -201,7 +201,7 @@ async function setAssetSelected(file,checked){
   try{
     const response=await fetch(api+"/media-selection",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({files:next})});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось сохранить выбор исходников");
-    const chosen=new Set(next);projectFiles.forEach(item=>item.selected=chosen.has(item.storedName||item.name));
+    const chosen=new Set(next);projectFiles.forEach(item=>{item.selected=chosen.has(item.storedName||item.name);item.analysisStatus="not_analyzed";item.duration=null;item.width=null;item.height=null;item.fps=null;item.frameCount=0;});
     $("review-card").style.display="none";$("result-card").style.display="none";currentDraft=null;
     renderAllFiles();$("prepare-button").disabled=!hasSelectedVisuals();
     notice("Выбор сохранён. При следующей подготовке будут использованы только отмеченные материалы.");
@@ -224,7 +224,7 @@ function renderAllFiles(){
     const card=document.createElement("article");card.className="asset-card";
     const preview=document.createElement("div");preview.className="asset-preview";
     if(kind==="Фото"){const img=document.createElement("img");img.src=url;img.alt=file.name;img.loading="lazy";preview.append(img);}
-    else if(kind==="Видео"){const video=document.createElement("video");video.src=url;video.controls=true;video.muted=true;video.preload="metadata";video.playsInline=true;preview.append(video);}
+    else if(kind==="Видео"){const video=document.createElement("video");video.src=url;video.controls=true;video.muted=false;video.preload="metadata";video.playsInline=true;preview.append(video);}
     else if(kind==="Аудио"){const audio=document.createElement("audio");audio.src=url;audio.controls=true;audio.preload="metadata";preview.append(audio);}
     else{const icon=document.createElement("span");icon.className="asset-placeholder";icon.textContent=fileKind(file.name)[1];preview.append(icon);}
     const meta=document.createElement("div");meta.className="asset-meta";
