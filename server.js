@@ -11,6 +11,8 @@ const crypto = require("crypto");
 const { analyzeProject } = require("./src/services/media-analysis");
 const { analyzeProjectLocally } = require("./src/services/local-scene-analysis");
 const { buildDraft } = require("./src/services/draft-builder");
+const { renderProject } = require("./src/services/video-render");
+const renderJobs = new Map();
 
 const app = express();
 
@@ -348,6 +350,77 @@ app.get("/api/projects/:id/draft", (req, res) => {
     const draftPath = path.join(PROJECTS_DIR, req.params.id, "analysis", "draft.json");
     if (!fs.existsSync(draftPath)) return res.status(404).json({ error: "Черновик ещё не создан" });
     res.sendFile(draftPath);
+});
+
+app.post("/api/projects/:id/render", (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+
+        const active = renderJobs.get(req.params.id);
+        if (active && active.status === "processing") {
+            return res.status(202).json(active);
+        }
+
+        const statusPath = path.join(projectPath, "analysis", "render-status.json");
+        const initial = {
+            status: "processing",
+            progress: 2,
+            message: "Готовимся к монтажу…",
+            projectId: req.params.id,
+            startedAt: new Date().toISOString()
+        };
+        renderJobs.set(req.params.id, initial);
+        fs.mkdirSync(path.dirname(statusPath), { recursive: true });
+        fs.writeFileSync(statusPath, JSON.stringify(initial, null, 2), "utf8");
+        res.status(202).json(initial);
+
+        renderProject(projectPath, req.params.id, update => {
+            const next = { ...initial, ...update, status: "processing" };
+            renderJobs.set(req.params.id, next);
+            fs.writeFileSync(statusPath, JSON.stringify(next, null, 2), "utf8");
+        }).then(result => {
+            renderJobs.set(req.params.id, result);
+        }).catch(error => {
+            const failed = {
+                status: "error",
+                progress: 0,
+                message: error.message || "Не удалось собрать видео",
+                projectId: req.params.id,
+                updatedAt: new Date().toISOString()
+            };
+            renderJobs.set(req.params.id, failed);
+            fs.writeFileSync(statusPath, JSON.stringify(failed, null, 2), "utf8");
+            console.error("Ошибка сборки видео:", error);
+        });
+    } catch (error) {
+        console.error("Ошибка запуска сборки:", error);
+        res.status(error.statusCode || 500).json({ error: error.message || "Не удалось начать сборку видео" });
+    }
+});
+
+app.get("/api/projects/:id/render-status", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const projectPath = path.join(PROJECTS_DIR, req.params.id);
+    const statusPath = path.join(projectPath, "analysis", "render-status.json");
+    const status = renderJobs.get(req.params.id);
+    if (status) return res.json(status);
+    if (!fs.existsSync(statusPath)) return res.status(404).json({ error: "Видео ещё не собиралось" });
+    res.sendFile(statusPath);
+});
+
+app.get("/api/projects/:id/rendered", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const statusPath = path.join(PROJECTS_DIR, req.params.id, "analysis", "render-status.json");
+    if (!fs.existsSync(statusPath)) return res.status(404).json({ error: "Готовое видео не найдено" });
+    const status = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+    if (status.status !== "completed" || !status.filename || path.basename(status.filename) !== status.filename) {
+        return res.status(404).json({ error: "Готовое видео пока недоступно" });
+    }
+    const outputPath = path.join(PROJECTS_DIR, req.params.id, "renders", status.filename);
+    if (!fs.existsSync(outputPath)) return res.status(404).json({ error: "Файл видео не найден" });
+    res.download(outputPath, status.filename);
 });
 
 app.get("/api/projects/:id/ai-scenes", (req, res) => {
