@@ -59,8 +59,11 @@ async function analyzeProjectLocally(projectPath, projectId) {
         item.type === "video" && item.status === "ready" && Number(item.duration) > 0
     );
 
-    if (!videos.length) {
-        const error = new Error("В проекте пока нет видео для анализа.");
+    const images = (analysis.files || []).filter(item =>
+        item.type === "image" && item.status === "ready"
+    );
+    if (!videos.length && !images.length) {
+        const error = new Error("Добавьте хотя бы одно видео или фотографию.");
         error.statusCode = 400;
         throw error;
     }
@@ -124,7 +127,11 @@ async function analyzeProjectLocally(projectPath, projectId) {
         analyzedAt: new Date().toISOString(),
         mode: "local",
         model: null,
-        videos: results
+        videos: results,
+        imageCount: images.length,
+        note: images.length
+            ? "Фотографии будут добавлены в ролик как отдельные кадры."
+            : null
     };
 
     fs.writeFileSync(
