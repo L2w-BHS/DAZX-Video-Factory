@@ -304,6 +304,14 @@ app.post(
         }
         req.files.forEach(file => { fileIndex[file.filename] = file.originalname; });
         fs.writeFileSync(indexPath, JSON.stringify(fileIndex, null, 2), "utf8");
+        const selectionPath = path.join(projectPath, "media-selection.json");
+        if (fs.existsSync(selectionPath)) {
+            try {
+                const selected = new Set(JSON.parse(fs.readFileSync(selectionPath, "utf8")));
+                req.files.forEach(file => selected.add(file.filename));
+                fs.writeFileSync(selectionPath, JSON.stringify([...selected], null, 2), "utf8");
+            } catch (_) {}
+        }
         // Новые исходники делают прежний анализ и черновик устаревшими.
         fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
         renderJobs.delete(req.params.id);
@@ -348,6 +356,11 @@ app.get("/api/projects/:id", (req, res) => {
                 analysisByFile = new Map((analysis.files || []).map(item => [item.filename, item]));
             } catch (_) {}
         }
+        const selectionPath = path.join(projectPath, "media-selection.json");
+        let selectedFiles = null;
+        if (fs.existsSync(selectionPath)) {
+            try { selectedFiles = new Set(JSON.parse(fs.readFileSync(selectionPath, "utf8"))); } catch (_) {}
+        }
         const files = fs.existsSync(filesPath)
             ? fs.readdirSync(filesPath, { withFileTypes: true })
                 .filter(item => item.isFile())
@@ -358,6 +371,7 @@ app.get("/api/projects/:id", (req, res) => {
                     return {
                         name: fileIndex[item.name] || item.name,
                         storedName: item.name,
+                        selected: selectedFiles ? selectedFiles.has(item.name) : true,
                         size: stat.size,
                         modifiedAt: stat.mtime.toISOString(),
                         mediaType: getMediaType(item.name),
@@ -382,6 +396,30 @@ app.get("/api/projects/:id", (req, res) => {
     }
 });
 
+// Выбор исходников, которые участвуют в анализе и автоматическом черновике
+app.put("/api/projects/:id/media-selection", rejectWhileRendering, (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        const filesDir = path.join(projectPath, "files");
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const names = Array.isArray(req.body.files) ? [...new Set(req.body.files.map(String))] : [];
+        if (!names.length) return res.status(400).json({ error: "Выберите хотя бы один исходный файл." });
+        for (const name of names) {
+            if (path.basename(name) !== name || !fs.existsSync(path.join(filesDir, name)) || !fs.statSync(path.join(filesDir, name)).isFile()) {
+                return res.status(400).json({ error: "В списке выбранных материалов есть отсутствующий файл." });
+            }
+        }
+        fs.writeFileSync(path.join(projectPath, "media-selection.json"), JSON.stringify(names, null, 2), "utf8");
+        fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
+        renderJobs.delete(req.params.id);
+        res.json({ success: true, selected: names.length });
+    } catch (error) {
+        console.error("Ошибка сохранения выбора исходников:", error);
+        res.status(500).json({ error: "Не удалось сохранить выбор материалов." });
+    }
+});
+
 // Удаление одного исходного материала проекта
 app.delete("/api/projects/:id/files/:filename", rejectWhileRendering, (req, res) => {
     try {
@@ -394,6 +432,14 @@ app.delete("/api/projects/:id/files/:filename", rejectWhileRendering, (req, res)
             return res.status(404).json({ error: "Материал не найден" });
         }
         fs.unlinkSync(filePath);
+        const selectionPath = path.join(projectPath, "media-selection.json");
+        if (fs.existsSync(selectionPath)) {
+            try {
+                const selected = JSON.parse(fs.readFileSync(selectionPath, "utf8")).filter(name => name !== filename);
+                fs.writeFileSync(selectionPath, JSON.stringify(selected, null, 2), "utf8");
+            } catch (_) {}
+        }
+        renderJobs.delete(req.params.id);
         const indexPath = path.join(projectPath, "files-index.json");
         if (fs.existsSync(indexPath)) {
             let index = {};
