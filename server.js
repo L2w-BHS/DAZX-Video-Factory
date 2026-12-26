@@ -12,6 +12,8 @@ const { analyzeProjectWithGroq } = require("./src/services/groq-scene-analysis")
 const { buildDraft } = require("./src/services/draft-builder");
 const { readSettings, saveSettings, normalizeSettings, interpretPrompt } = require("./src/services/prompt-editor");
 const { renderProject } = require("./src/services/video-render");
+const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = require("./src/services/templates");
+const { transcribeProject, readSubtitles } = require("./src/services/subtitles");
 const renderJobs = new Map();
 
 const app = express();
@@ -361,6 +363,33 @@ app.get("/api/projects/:id", (req, res) => {
     }
 });
 
+// Удаление одного исходного материала проекта
+app.delete("/api/projects/:id/files/:filename", rejectWhileRendering, (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        const filesDir = path.resolve(projectPath, "files");
+        const filename = path.basename(req.params.filename);
+        const filePath = path.resolve(filesDir, filename);
+        if (!filePath.startsWith(filesDir + path.sep) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+            return res.status(404).json({ error: "Материал не найден" });
+        }
+        fs.unlinkSync(filePath);
+        const indexPath = path.join(projectPath, "files-index.json");
+        if (fs.existsSync(indexPath)) {
+            let index = {};
+            try { index = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
+            delete index[filename];
+            fs.writeFileSync(indexPath, JSON.stringify(index, null, 2), "utf8");
+        }
+        fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
+        res.json({ success: true, deleted: filename, message: "Материал удалён. Анализ проекта нужно выполнить заново." });
+    } catch (error) {
+        console.error("Ошибка удаления материала:", error);
+        res.status(500).json({ error: "Не удалось удалить материал" });
+    }
+});
+
 // Просмотр и скачивание материалов проекта
 app.get("/api/projects/:id/files/:filename", (req, res) => {
     try {
@@ -385,6 +414,108 @@ app.get("/api/projects/:id/files/:filename", (req, res) => {
         console.error(error);
         res.status(500).json({ error: "Не удалось открыть файл" });
     }
+});
+
+// Общая библиотека шаблонов оформления
+app.get("/api/templates", (req, res) => res.json(readTemplates(path.join(__dirname, "storage"))));
+app.post("/api/templates", (req, res) => {
+    try {
+        const template = createTemplate(path.join(__dirname, "storage"), req.body || {});
+        res.status(201).json({ success: true, template });
+    } catch (error) {
+        res.status(400).json({ error: error.message || "Не удалось создать шаблон" });
+    }
+});
+app.put("/api/templates/:id", (req, res) => {
+    try {
+        const template = updateTemplate(path.join(__dirname, "storage"), String(req.params.id), req.body || {});
+        if (!template) return res.status(404).json({ error: "Пользовательский шаблон не найден" });
+        res.json({ success: true, template });
+    } catch (error) {
+        res.status(400).json({ error: error.message || "Не удалось обновить шаблон" });
+    }
+});
+app.delete("/api/templates/:id", (req, res) => {
+    if (!deleteTemplate(path.join(__dirname, "storage"), String(req.params.id))) {
+        return res.status(400).json({ error: "Встроенные шаблоны нельзя удалить или шаблон не найден." });
+    }
+    res.json({ success: true });
+});
+
+// Редактируемая монтажная последовательность
+app.get("/api/projects/:id/timeline", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const draftPath = path.join(PROJECTS_DIR, req.params.id, "analysis", "draft.json");
+    if (!fs.existsSync(draftPath)) return res.status(404).json({ error: "Сначала подготовьте черновик." });
+    res.json(JSON.parse(fs.readFileSync(draftPath, "utf8")));
+});
+app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        const draftPath = path.join(projectPath, "analysis", "draft.json");
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        if (!fs.existsSync(draftPath)) return res.status(404).json({ error: "Черновик не найден" });
+        if (!Array.isArray(req.body.clips) || req.body.clips.length < 1 || req.body.clips.length > 30) {
+            return res.status(400).json({ error: "В монтажной последовательности должно быть от 1 до 30 фрагментов." });
+        }
+        const draft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
+        const filesDir = path.join(projectPath, "files");
+        const next = [];
+        for (const raw of req.body.clips) {
+            const filename = String(raw.filename || "");
+            const startTime = Number(raw.startTime);
+            const endTime = Number(raw.endTime);
+            if (!filename || path.basename(filename) !== filename || !fs.existsSync(path.join(filesDir, filename)) ||
+                !Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime < 0 || endTime <= startTime ||
+                (!raw.isImage && endTime - startTime < 0.3) || endTime - startTime > 120) {
+                return res.status(400).json({ error: "Один из фрагментов содержит некорректные границы или исходный файл отсутствует." });
+            }
+            const base = (draft.clips || []).find(item => item.filename === filename);
+            if (!base) return res.status(400).json({ error: "Нельзя добавить в таймлайн неизвестный исходный файл." });
+            if (!raw.isImage && (startTime < Number(base.startTime) - 0.01 || endTime > Number(base.endTime) + 0.01)) {
+                return res.status(400).json({ error: "Обрезка должна оставаться внутри исходного выбранного фрагмента." });
+            }
+            next.push({
+                ...base,
+                ...raw,
+                filename,
+                startTime: Number(startTime.toFixed(3)),
+                endTime: Number(endTime.toFixed(3)),
+                duration: Number((endTime - startTime).toFixed(3)),
+                order: next.length + 1
+            });
+        }
+        const totalDuration = next.reduce((sum, clip) => sum + clip.duration, 0);
+        if (totalDuration > 120) return res.status(400).json({ error: "Общая длительность не должна превышать 2 минуты." });
+        draft.clips = next;
+        draft.totalDuration = Number(totalDuration.toFixed(2));
+        fs.writeFileSync(draftPath, JSON.stringify(draft, null, 2), "utf8");
+        res.json({ success: true, draft });
+    } catch (error) {
+        console.error("Ошибка сохранения таймлайна:", error);
+        res.status(500).json({ error: error.message || "Не удалось сохранить монтажную последовательность." });
+    }
+});
+
+// Автоматические субтитры из речи
+app.post("/api/projects/:id/subtitles/transcribe", rejectWhileRendering, async (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const result = await transcribeProject(projectPath, req.params.id, { language: req.body?.language || "ru" });
+        res.json({ success: true, subtitles: result });
+    } catch (error) {
+        console.error("Ошибка распознавания речи:", error);
+        res.status(error.statusCode || 500).json({ error: error.message || "Не удалось создать субтитры" });
+    }
+});
+app.get("/api/projects/:id/subtitles", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const result = readSubtitles(path.join(PROJECTS_DIR, req.params.id));
+    if (!result) return res.status(404).json({ error: "Субтитры ещё не созданы" });
+    res.json(result);
 });
 
 app.get("/editor/:id", (req, res) => {
