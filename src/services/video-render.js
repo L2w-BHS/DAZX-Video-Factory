@@ -204,7 +204,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             }
             filters.push("format=yuv420p");
             const audioFilters = [
-                "volume=" + (audio ? editor.audio.originalVolume : 1),
+                "volume=" + (audio && !musicPath ? editor.audio.originalVolume : 1),
                 "aresample=48000",
                 "aformat=sample_fmts=fltp:channel_layouts=stereo",
                 "apad",
@@ -252,8 +252,8 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 "-i", joinedPath,
                 "-stream_loop", "-1", "-i", musicPath,
                 "-filter_complex",
-                "[0:a]volume=" + editor.audio.originalVolume + "[original];[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]",
-                "-map", "0:v:0", "-map", "[aout]",
+                "[0:a]volume=" + editor.audio.originalVolume + "[original];[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]" + (editor.audio.fadeOut && requestedDuration > 1 ? ";[aout]afade=t=out:st=" + Math.max(0, requestedDuration - 1).toFixed(2) + ":d=1[aout_faded]" : ""),
+                "-map", "0:v:0", "-map", editor.audio.fadeOut && requestedDuration > 1 ? "[aout_faded]" : "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", "-movflags", "+faststart", "-y", outputPath
             ]);
