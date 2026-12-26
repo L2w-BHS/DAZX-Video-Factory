@@ -181,7 +181,7 @@ app.get("/api/status", async (req, res) => {
         ai: process.env.GROQ_API_KEY ? "groq_configured" : "local_ready",
         ai_provider: process.env.GROQ_API_KEY ? "Groq" : "Локальный анализ",
         ai_model: process.env.GROQ_API_KEY ? (process.env.GROQ_MODEL || "qwen/qwen3.8-27b") : null,
-        telegram: telegramBot.configured ? "connected" : "not_configured"
+        telegram: telegramBot.configured ? (process.env.TELEGRAM_CHAT_ID ? "connected" : "needs_chat_id") : "not_configured"
     });
 });
 
