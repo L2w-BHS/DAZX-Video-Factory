@@ -1,0 +1,159 @@
+const fs = require("fs");
+const path = require("path");
+const { spawn } = require("child_process");
+const { promisify } = require("util");
+const { execFile } = require("child_process");
+const execFileAsync = promisify(execFile);
+
+function run(command, args) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, { windowsHide: true });
+        let stderr = "";
+        child.stderr.on("data", chunk => {
+            stderr += chunk.toString();
+            if (stderr.length > 12000) stderr = stderr.slice(-12000);
+        });
+        child.on("error", reject);
+        child.on("close", code => {
+            if (code === 0) return resolve();
+            reject(new Error(stderr.trim().split("\n").slice(-5).join(" ") || command + " завершился с кодом " + code));
+        });
+    });
+}
+
+async function hasAudio(filePath) {
+    const result = await execFileAsync("ffprobe", [
+        "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
+        "-of", "csv=p=0", filePath
+    ], { maxBuffer: 1024 * 1024 });
+    return Boolean(result.stdout.trim());
+}
+
+function writeStatus(statusPath, state) {
+    fs.writeFileSync(statusPath, JSON.stringify(state, null, 2), "utf8");
+}
+
+async function renderProject(projectPath, projectId, onProgress = () => {}) {
+    const analysisDir = path.join(projectPath, "analysis");
+    const draftPath = path.join(analysisDir, "draft.json");
+    if (!fs.existsSync(draftPath)) {
+        const error = new Error("Сначала подготовьте черновик ролика.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const draft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
+    const clips = (draft.clips || []).filter(clip =>
+        clip && typeof clip.filename === "string" &&
+        path.basename(clip.filename) === clip.filename &&
+        Number.isFinite(Number(clip.startTime)) &&
+        Number.isFinite(Number(clip.endTime)) &&
+        Number(clip.startTime) >= 0 &&
+        Number(clip.endTime) > Number(clip.startTime)
+    );
+    if (!clips.length) {
+        const error = new Error("В черновике нет подходящих фрагментов.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const filesDir = path.join(projectPath, "files");
+    for (const clip of clips) {
+        const source = path.join(filesDir, clip.filename);
+        if (!fs.existsSync(source) || !fs.statSync(source).isFile()) {
+            const error = new Error("Не найден исходный файл: " + clip.filename);
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    const renderDir = path.join(projectPath, "renders");
+    fs.mkdirSync(renderDir, { recursive: true });
+    const jobId = Date.now().toString(36);
+    const tempDir = path.join(analysisDir, "render-temp-" + jobId);
+    fs.mkdirSync(tempDir, { recursive: true });
+    const outputName = "video-" + new Date().toISOString().replace(/[:.]/g, "-") + ".mp4";
+    const outputPath = path.join(renderDir, outputName);
+    const listPath = path.join(tempDir, "concat.txt");
+    const segmentPaths = [];
+
+    try {
+        for (let index = 0; index < clips.length; index += 1) {
+            const clip = clips[index];
+            const duration = Number((Number(clip.endTime) - Number(clip.startTime)).toFixed(3));
+            if (duration < 0.3 || duration > 120) continue;
+            const sourcePath = path.join(filesDir, clip.filename);
+            const segmentPath = path.join(tempDir, "segment-" + String(index + 1).padStart(3, "0") + ".mp4");
+            const audio = await hasAudio(sourcePath);
+            const args = [
+                "-hide_banner", "-loglevel", "error",
+                "-ss", String(Number(clip.startTime)),
+                "-i", sourcePath
+            ];
+            if (!audio) {
+                args.push("-f", "lavfi", "-t", String(duration), "-i",
+                    "anullsrc=channel_layout=stereo:sample_rate=48000");
+            }
+            args.push(
+                "-map", "0:v:0",
+                "-map", audio ? "0:a:0" : "1:a:0",
+                "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,format=yuv420p",
+                "-af", "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=" + duration,
+                "-t", String(duration),
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+                "-movflags", "+faststart", "-y", segmentPath
+            );
+            await run("ffmpeg", args);
+            segmentPaths.push(segmentPath);
+            onProgress({
+                progress: Math.min(82, 10 + Math.round(((index + 1) / clips.length) * 70)),
+                message: "Подготавливаем фрагмент " + (index + 1) + " из " + clips.length
+            });
+        }
+
+        if (!segmentPaths.length) {
+            throw new Error("Не удалось подготовить ни одного фрагмента.");
+        }
+
+        const concatText = segmentPaths.map(file =>
+            "file '" + file.replace(/\\/g, "/").replace(/'/g, "'\\''") + "'"
+        ).join("\n");
+        fs.writeFileSync(listPath, concatText, "utf8");
+        onProgress({ progress: 88, message: "Соединяем фрагменты в один ролик…" });
+        await run("ffmpeg", [
+            "-hide_banner", "-loglevel", "error",
+            "-f", "concat", "-safe", "0", "-i", listPath,
+            "-c", "copy", "-movflags", "+faststart", "-y", outputPath
+        ]);
+
+        const result = {
+            status: "completed",
+            progress: 100,
+            message: "Видео готово",
+            projectId,
+            filename: outputName,
+            url: "/api/projects/" + projectId + "/rendered",
+            size: fs.statSync(outputPath).size,
+            completedAt: new Date().toISOString(),
+            duration: clips.reduce((sum, clip) => sum + Number(clip.endTime - clip.startTime), 0)
+        };
+        writeStatus(path.join(analysisDir, "render-status.json"), result);
+        onProgress(result);
+        return result;
+    } catch (error) {
+        const failed = {
+            status: "error",
+            progress: 0,
+            message: error.message || "Не удалось собрать видео",
+            projectId,
+            updatedAt: new Date().toISOString()
+        };
+        writeStatus(path.join(analysisDir, "render-status.json"), failed);
+        throw error;
+    } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+}
+
+module.exports = { renderProject };
