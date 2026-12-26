@@ -31,6 +31,8 @@ npm.cmd start
 
 ## Проверка
 
+В GitHub Actions автоматически выполняются проверки синтаксиса и тесты сборки видео.
+
 ```powershell
 npm.cmd test
 ```
