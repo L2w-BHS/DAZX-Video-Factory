@@ -3,7 +3,7 @@ const path = require("path");
 
 const DEFAULT_SETTINGS = Object.freeze({
     version: 1,
-    captions: { enabled: false, text: "", fontSize: 38, fontFamily: "Arial", color: "#FFFFFF", outlineColor: "#ED91B5", outlineWidth: 3, position: "bottom" },
+    captions: { enabled: false, text: "", fontSize: 38, fontFamily: "Arial", animation: "none", color: "#FFFFFF", outlineColor: "#ED91B5", outlineWidth: 3, position: "bottom" },
     effects: { brightness: 0, contrast: 1, saturation: 1, blur: 0, vignette: 0, warmth: 0 },
     audio: { originalVolume: 1, musicVolume: 0.16, fadeOut: false },
     updatedAt: null
@@ -29,6 +29,7 @@ function normalizeSettings(input = {}) {
             text: String(captions.text || "").slice(0, 180),
             fontSize: Math.round(clamp(captions.fontSize, 18, 88, 38)),
             fontFamily: ["Arial", "Georgia", "Courier New", "Impact"].includes(captions.fontFamily) ? captions.fontFamily : "Arial",
+            animation: ["none", "fade"].includes(captions.animation) ? captions.animation : "none",
             color: safeColor(captions.color, "#FFFFFF"),
             outlineColor: safeColor(captions.outlineColor, "#ED91B5"),
             outlineWidth: Math.round(clamp(captions.outlineWidth, 0, 8, 3)),
@@ -96,9 +97,9 @@ async function interpretPrompt(prompt, currentSettings) {
                     role: "system",
                     content: [
                         "Ты ассистент видеомонтажа DAZX. Преобразуй русскую команду пользователя в JSON с ключами explanation и settings.",
-                        "settings содержит только изменяемые поля из схемы: captions.enabled boolean, captions.text string до 180 символов, captions.fontSize 18..88, captions.fontFamily Arial|Georgia|Courier New|Impact, captions.color и captions.outlineColor HEX #RRGGBB, captions.outlineWidth 0..8, captions.position top|center|bottom; effects.brightness -0.3..0.3, effects.contrast 0.5..1.8, effects.saturation 0..2, effects.blur 0..8, effects.vignette 0..1, effects.warmth -1..1; audio.originalVolume 0..2, audio.musicVolume 0..1, audio.fadeOut boolean.",
+                        "settings содержит только изменяемые поля из схемы: captions.enabled boolean, captions.text string до 180 символов, captions.fontSize 18..88, captions.fontFamily Arial|Georgia|Courier New|Impact, captions.animation none|fade, captions.color и captions.outlineColor HEX #RRGGBB, captions.outlineWidth 0..8, captions.position top|center|bottom; effects.brightness -0.3..0.3, effects.contrast 0.5..1.8, effects.saturation 0..2, effects.blur 0..8, effects.vignette 0..1, effects.warmth -1..1; audio.originalVolume 0..2, audio.musicVolume 0..1, audio.fadeOut boolean.",
                         "Не придумывай неизвестные параметры. Если пользователь просит невозможное или неоднозначное, не меняй настройки и объясни это.",
-                        "Титры/надпись: это один текстовый оверлей на протяжении ролика, не автоматическая расшифровка речи. Если пользователь просит автоматически создать субтитры из речи, объясни, что распознавание речи пока не реализовано, и не включай пустую надпись. Если пользователь просит включить уже заданный титр, установи captions.enabled=true.",
+                        "Титры/надпись: это один текстовый оверлей на протяжении ролика, не автоматическая расшифровка речи. Если пользователь просит автоматически создать субтитры из речи, объясни, что распознавание речи пока не реализовано, и не включай пустую надпись. Для команды о плавном появлении надписи используй captions.animation="fade"; для обычного появления — "none". Если пользователь просит включить уже заданный титр, установи captions.enabled=true.",
                         "Верни только корректный JSON."
                     ].join(" ")
                 },
