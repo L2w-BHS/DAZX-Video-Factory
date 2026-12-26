@@ -414,6 +414,9 @@ app.put("/api/projects/:id/media-selection", rejectWhileRendering, (req, res) =>
         if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
         const names = Array.isArray(req.body.files) ? [...new Set(req.body.files.map(String))] : [];
         if (!names.length) return res.status(400).json({ error: "Выберите хотя бы один исходный файл." });
+        if (!names.some(name => ["video", "image"].includes(getMediaType(name)))) {
+            return res.status(400).json({ error: "Для создания ролика оставьте выбранным хотя бы одно видео или фото." });
+        }
         for (const name of names) {
             if (path.basename(name) !== name || !fs.existsSync(path.join(filesDir, name)) || !fs.statSync(path.join(filesDir, name)).isFile()) {
                 return res.status(400).json({ error: "В списке выбранных материалов есть отсутствующий файл." });
@@ -540,6 +543,10 @@ app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
             const filename = String(raw.filename || "");
             const startTime = Number(raw.startTime);
             const endTime = Number(raw.endTime);
+            const mediaType = getMediaType(filename);
+            if ((raw.isImage && mediaType !== "image") || (!raw.isImage && mediaType !== "video")) {
+                return res.status(400).json({ error: "В таймлайн можно добавлять только видеофрагменты и фотографии." });
+            }
             if (!filename || path.basename(filename) !== filename || !fs.existsSync(path.join(filesDir, filename)) ||
                 !Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime < 0 || endTime <= startTime ||
                 (!raw.isImage && endTime - startTime < 0.3) || endTime - startTime > 120) {
