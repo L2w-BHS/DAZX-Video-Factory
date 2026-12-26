@@ -385,6 +385,23 @@ app.post("/api/projects/:id/render", (req, res) => {
             return res.status(202).json(active);
         }
 
+        const draftPath = path.join(projectPath, "analysis", "draft.json");
+        if (Array.isArray(req.body && req.body.clips)) {
+            if (!fs.existsSync(draftPath)) return res.status(400).json({ error: "Черновик не найден. Подготовьте ролик ещё раз." });
+            const savedDraft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
+            const allowed = new Map((savedDraft.clips || []).map(clip => [
+                clip.filename + "|" + clip.startTime + "|" + clip.endTime,
+                clip
+            ]));
+            const chosen = req.body.clips
+                .map(clip => allowed.get(String(clip.filename) + "|" + Number(clip.startTime) + "|" + Number(clip.endTime)))
+                .filter(Boolean);
+            if (!chosen.length) return res.status(400).json({ error: "Оставьте хотя бы один фрагмент для видео." });
+            savedDraft.clips = chosen.map((clip, index) => ({ ...clip, order: index + 1 }));
+            savedDraft.totalDuration = Number(chosen.reduce((sum, clip) => sum + Number(clip.duration), 0).toFixed(2));
+            fs.writeFileSync(draftPath, JSON.stringify(savedDraft, null, 2), "utf8");
+        }
+
         const statusPath = path.join(projectPath, "analysis", "render-status.json");
         const initial = {
             status: "processing",
@@ -429,7 +446,14 @@ app.get("/api/projects/:id/render-status", (req, res) => {
     const status = renderJobs.get(req.params.id);
     if (status) return res.json(status);
     if (!fs.existsSync(statusPath)) return res.status(404).json({ error: "Видео ещё не собиралось" });
-    res.sendFile(statusPath);
+    const saved = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+    if (saved.status === "processing") {
+        saved.status = "error";
+        saved.progress = 0;
+        saved.message = "Сборка прервалась после перезапуска приложения. Попробуйте ещё раз.";
+        fs.writeFileSync(statusPath, JSON.stringify(saved, null, 2), "utf8");
+    }
+    res.json(saved);
 });
 
 app.get("/api/projects/:id/rendered", (req, res) => {
