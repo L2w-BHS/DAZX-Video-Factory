@@ -6,8 +6,8 @@ const { normalizeSettings, DEFAULT_SETTINGS } = require("./prompt-editor");
 const ID_PATTERN = /^[a-f0-9-]{36}$/i;
 const MEDIA_EXTENSIONS = new Set([
     ".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg",
-    ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".mp3", ".wav",
-    ".m4a", ".aac", ".ogg", ".flac"
+    ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".avif", ".mp3", ".wav",
+    ".m4a", ".aac", ".ogg", ".flac", ".opus"
 ]);
 const VISUAL_EXTENSIONS = new Set([
     ".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg",
@@ -78,12 +78,14 @@ function getClient(storageDir, clientId) {
             projects: files(projectsDir).length
         },
         materials: files(materialsDir).map(name => ({
-            name,
+            name: name.replace(/^\\d+-[a-f0-9-]{36}-/i, ""),
+            storedName: name,
             size: fs.statSync(path.join(materialsDir, name)).size,
             type: MEDIA_EXTENSIONS.has(path.extname(name).toLowerCase()) ? "media" : "other"
         })),
         training: files(trainingDir).map(name => ({
-            name,
+            name: name.replace(/^\\d+-[a-f0-9-]{36}-/i, ""),
+            storedName: name,
             size: fs.statSync(path.join(trainingDir, name)).size,
             type: VISUAL_EXTENSIONS.has(path.extname(name).toLowerCase()) ? "visual" : "other"
         })),
