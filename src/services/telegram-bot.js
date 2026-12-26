@@ -237,8 +237,9 @@ function createTelegramBot(options = {}) {
             "/start — подключение\n" +
             "/help — помощь\n" +
             "/projects — последние проекты\n" +
-            "/status — состояние бота\n\n" +
-            "Когда ролик будет готов, я пришлю его сюда. Под видео появятся кнопки для согласования."
+            "/status — состояние бота\n" +
+            "/menu — главное меню\n\n" +
+            "Запускай автоматический монтаж прямо отсюда. Под готовым видео появятся кнопки согласования."
         );
     }
 
@@ -332,9 +333,7 @@ function createTelegramBot(options = {}) {
             catch (error) { await sendMessage(chatId, "Не удалось запустить монтаж: " + String(error.message || "неизвестная ошибка")); }
             return;
         }
-        if (!query || !query.message || !query.message.chat) return;
-        const chatId = query.message.chat.id;
-        const data = String(query.data || "");
+        const data = workflowData;
         const match = data.match(/^review:(approve|revise|reject):([a-f0-9-]{36})$/i);
         if (!match) {
             await call("answerCallbackQuery", { callback_query_id: query.id, text: "Неизвестное действие." });
