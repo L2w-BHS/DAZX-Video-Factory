@@ -5,6 +5,25 @@ const { promisify } = require("util");
 const { execFile } = require("child_process");
 const execFileAsync = promisify(execFile);
 const { readSettings } = require("./prompt-editor");
+const { readSubtitles, formatSrtTime } = require("./subtitles");
+
+function makeClipSrt(words, clip) {
+    const start = Number(clip.startTime);
+    const end = Number(clip.endTime);
+    const selected = (words || []).filter(word => word.filename === clip.filename && Number(word.end) > start && Number(word.start) < end)
+        .map(word => ({ start: Math.max(0, Number(word.start) - start), end: Math.min(end, Number(word.end)) - start, text: String(word.text || "").trim() }))
+        .filter(word => word.text && word.end > word.start);
+    const groups = [];
+    for (let i = 0; i < selected.length; i += 5) {
+        const part = selected.slice(i, i + 5);
+        if (part.length) groups.push({ start: part[0].start, end: part[part.length - 1].end, text: part.map(item => item.text).join(" ").replace(/\s+/g, " ") });
+    }
+    return groups.map((item, index) => (index + 1) + "\n" + formatSrtTime(item.start) + " --> " + formatSrtTime(item.end) + "\n" + item.text + "\n").join("\n");
+}
+
+function escapeFilterPath(value) {
+    return path.resolve(value).replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
+}
 
 function run(command, args) {
     return new Promise((resolve, reject) => {
@@ -44,7 +63,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     }
 
     const draft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
-    const editor = readSettings(projectPath);
+    const editor = readSettings(projectPath);\n    const subtitleData = readSubtitles(projectPath);\n    const subtitlesEnabled = draft.subtitlesEnabled !== false;
     const rawClips = (draft.clips || []).filter(clip =>
         clip && typeof clip.filename === "string" &&
         path.basename(clip.filename) === clip.filename &&
@@ -161,6 +180,15 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 filters.push("drawtext=textfile='" + escapedTitlePath + "':fontcolor=0x" + color +
                     ":font=\x27" + fontFamily + "\x27:fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
                     ":bordercolor=0x" + outline + alpha + ":x=(w-text_w)/2:y=" + y);
+            }
+            if (subtitlesEnabled && subtitleData && Array.isArray(subtitleData.words)) {
+                const srt = makeClipSrt(subtitleData.words, clip);
+                if (srt) {
+                    const subtitlePath = path.join(tempDir, "subtitles-" + String(index + 1).padStart(3, "0") + ".srt");
+                    fs.writeFileSync(subtitlePath, srt, "utf8");
+                    const subtitleFile = escapeFilterPath(subtitlePath);
+                    filters.push("subtitles=filename='" + subtitleFile + "':force_style='FontName=Arial,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00B591ED,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=34'");
+                }
             }
             filters.push("format=yuv420p");
             const audioFilters = [
