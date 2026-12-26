@@ -186,7 +186,7 @@ function createStyle(storageDir, clientId, input = {}) {
         settings: normalizeSettings(input.settings || DEFAULT_SETTINGS),
         sourceFiles: Array.isArray(input.sourceFiles) ? input.sourceFiles.map(String).slice(0, 30) : [],
         analysis: input.analysis && typeof input.analysis === "object" ? input.analysis : null,
-        status: input.analysis ? "analyzed" : "manual",
+        status: input.analysis?.provider === "Groq" ? "analyzed" : "manual",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
     };
