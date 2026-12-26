@@ -93,6 +93,7 @@ function createTelegramBot(options = {}) {
     const getWorkspaceStyles = options.getWorkspaceStyles;
     const createWorkspaceProject = options.createWorkspaceProject;
     const runAutomaticWorkflow = options.runAutomaticWorkflow;
+    const learnFromRevision = options.learnFromRevision;
     let stopped = false;
     let offset = 0;
     let pollingPromise = null;
@@ -284,9 +285,11 @@ function createTelegramBot(options = {}) {
             review.history.push({ action: "revision_requested", note, at: review.updatedAt, chatId: String(chatId) });
             writeReview(projectPath, review);
             updateProjectStatus(projectPath, { status: "revision_requested", revisionRequestedAt: review.updatedAt });
+            const project = readProject(projectPath);
+            const styleFeedbackSaved = typeof learnFromRevision === "function" ? await learnFromRevision(project, note) : false;
             fs.rmSync(pendingFile, { force: true });
             await sendMessage(chatId, "Запрос на доработку сохранён для проекта. Комментарий:\n" + note +
-                "\n\nСейчас это фиксирует задачу и комментарий; автоматический повторный монтаж будет добавлен отдельным этапом.");
+                "\n\n" + (styleFeedbackSaved ? "Я добавил эту правку в память выбранного стиля для следующих роликов." : "Комментарий сохранён. Для этого проекта профиль стиля не был привязан."));
             return;
         }
 
