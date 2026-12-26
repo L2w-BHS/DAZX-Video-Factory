@@ -23,6 +23,32 @@ function segmentsToSrt(segments) {
         (index + 1) + "\n" + formatSrtTime(item.start) + " --> " + formatSrtTime(item.end) + "\n" + String(item.text).trim().replace(/\s+/g, " ") + "\n"
     ).join("\n");
 }
+
+function buildTimelineSrt(words, clips) {
+    const cues = [];
+    let timelineOffset = 0;
+    for (const clip of clips || []) {
+        const clipStart = Number(clip.startTime);
+        const clipEnd = Number(clip.endTime);
+        const selected = (words || []).filter(word =>
+            word.filename === clip.filename && Number(word.end) > clipStart && Number(word.start) < clipEnd
+        ).map(word => ({
+            start: timelineOffset + Math.max(0, Number(word.start) - clipStart),
+            end: timelineOffset + Math.min(clipEnd, Number(word.end)) - clipStart,
+            text: String(word.text || "").trim()
+        })).filter(word => word.text && word.end > word.start);
+        for (let i = 0; i < selected.length; i += 5) {
+            const group = selected.slice(i, i + 5);
+            if (group.length) cues.push({
+                start: group[0].start,
+                end: group[group.length - 1].end,
+                text: group.map(item => item.text).join(" ").replace(/\\s+/g, " ")
+            });
+        }
+        timelineOffset += Math.max(0, clipEnd - clipStart);
+    }
+    return segmentsToSrt(cues);
+}
 async function transcribeChunk(filePath, apiKey, language) {
     const form = new FormData();
     const bytes = fs.readFileSync(filePath);
@@ -151,7 +177,10 @@ async function transcribeProject(projectPath, projectId, options = {}) {
     const analysisDir = path.join(projectPath, "analysis");
     fs.mkdirSync(analysisDir, { recursive: true });
     fs.writeFileSync(path.join(analysisDir, "subtitles.json"), JSON.stringify(result, null, 2), "utf8");
-    fs.writeFileSync(path.join(analysisDir, "subtitles.srt"), segmentsToSrt(allSegments), "utf8");
+    const draftPath = path.join(analysisDir, "draft.json");
+    const draft = fs.existsSync(draftPath) ? JSON.parse(fs.readFileSync(draftPath, "utf8")) : null;
+    fs.writeFileSync(path.join(analysisDir, "subtitles.srt"),
+        draft ? buildTimelineSrt(allSegments, draft.clips) : segmentsToSrt(allSegments), "utf8");
     return result;
 }
 function readSubtitles(projectPath) {
@@ -159,4 +188,4 @@ function readSubtitles(projectPath) {
     if (!fs.existsSync(filename)) return null;
     try { return JSON.parse(fs.readFileSync(filename, "utf8")); } catch (_) { return null; }
 }
-module.exports = { transcribeProject, readSubtitles, segmentsToSrt, formatSrtTime, TRANSCRIPTION_MODEL };
+module.exports = { transcribeProject, readSubtitles, segmentsToSrt, buildTimelineSrt, formatSrtTime, TRANSCRIPTION_MODEL };
