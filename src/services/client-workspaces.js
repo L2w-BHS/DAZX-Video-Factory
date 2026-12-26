@@ -213,6 +213,24 @@ function updateStyle(storageDir, clientId, styleId, input = {}) {
     return updated;
 }
 
+function learnFromRevision(storageDir, project, note) {
+    if (!project || !project.clientId || !project.styleId) return false;
+    const safeNote = String(note || "").trim().slice(0, 1500);
+    if (!safeNote) return false;
+    const folder = getClientFolder(storageDir, project.clientId, "styles");
+    const filename = path.join(folder, project.styleId + ".json");
+    if (!fs.existsSync(filename)) return false;
+    const style = readJson(filename, null);
+    if (!style || style.clientId !== project.clientId) return false;
+    const feedback = Array.isArray(style.feedback) ? style.feedback : [];
+    feedback.push({ note: safeNote, projectId: project.id, at: new Date().toISOString() });
+    style.feedback = feedback.slice(-50);
+    style.updatedAt = new Date().toISOString();
+    writeJson(filename, style);
+    touchClient(storageDir, project.clientId);
+    return true;
+}
+
 function createProjectFromClient(storageDir, projectsDir, clientId, input = {}) {
     const client = getClient(storageDir, clientId);
     if (!client) {
@@ -263,6 +281,13 @@ function createProjectFromClient(storageDir, projectsDir, clientId, input = {}) 
         clientName: client.name,
         styleId: style ? style.id : null,
         styleName: style ? style.name : null,
+        styleProfile: style ? {
+            name: style.name,
+            description: style.description,
+            editingRules: style.editingRules,
+            analysis: style.analysis || null,
+            feedback: Array.isArray(style.feedback) ? style.feedback.slice(-20) : []
+        } : null,
         templateId: "clean",
         templateName: style ? style.name : "Стиль клиента",
         status: "created",
@@ -299,5 +324,6 @@ module.exports = {
     getClientFolder,
     createStyle,
     updateStyle,
+    learnFromRevision,
     createProjectFromClient
 };
