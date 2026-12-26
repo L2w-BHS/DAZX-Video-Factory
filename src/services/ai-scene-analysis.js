@@ -96,7 +96,7 @@ async function requestSceneAnalysis(filename, duration, selectedFrames, frameDir
             "Content-Type": "application/json"
         },
         body: JSON.stringify({
-            model: process.env.OPENAI_MODEL || "gpt-6-luna",
+            model: process.env.OPENAI_MODEL || "gpt-6.1-terra",
             instructions: "Ты помощник видеомонтажёра. Анализируй только видимое содержимое кадров. Не выдумывай факты. Отвечай на русском языке.",
             input: [{ role: "user", content }],
             text: { format: { type: "json_object" } },
@@ -191,7 +191,7 @@ async function analyzeProjectScenes(projectPath, projectId) {
     const result = {
         projectId,
         analyzedAt: new Date().toISOString(),
-        model: process.env.OPENAI_MODEL || "gpt-6-luna",
+        model: process.env.OPENAI_MODEL || "gpt-6.1-terra",
         videos: results
     };
 
