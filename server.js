@@ -189,6 +189,12 @@ app.post("/api/projects", (req, res) => {
             });
         }
 
+        const templateId = String(req.body.templateId || "clean");
+        const template = readTemplates(path.join(__dirname, "storage")).find(item => item.id === templateId);
+        if (!template) {
+            return res.status(400).json({ error: "Выбранный шаблон не найден. Обновите страницу и выберите стиль ещё раз." });
+        }
+
         const id = crypto.randomUUID();
         const projectPath = path.join(PROJECTS_DIR, id);
 
@@ -199,6 +205,8 @@ app.post("/api/projects", (req, res) => {
         const project = {
             id,
             name,
+            templateId: template.id,
+            templateName: template.name,
             status: "created",
             createdAt: new Date().toISOString()
         };
@@ -208,6 +216,7 @@ app.post("/api/projects", (req, res) => {
             JSON.stringify(project, null, 2),
             "utf8"
         );
+        saveSettings(projectPath, template.settings);
 
         res.status(201).json({
             ...project,
