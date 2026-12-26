@@ -544,6 +544,6 @@ app.listen(PORT, "127.0.0.1", () => {
     console.log("--------------------------------");
     console.log("DAZX VIDEO FACTORY");
     console.log("--------------------------------");
-    console.log(`Server: http://localhost:${PORT}`);
+    console.log(`Server: http://127.0.0.1:${PORT}`);
     console.log("Status: ONLINE");
 });
