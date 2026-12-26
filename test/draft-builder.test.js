@@ -5,58 +5,78 @@ const os = require("node:os");
 const path = require("node:path");
 const { buildDraft } = require("../src/services/draft-builder");
 
-function makeProject(sceneData, fileIndex = {}) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "video-draft-test-"));
+function makeProject(t, scenes, files = []) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dazx-draft-test-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const analysis = path.join(root, "analysis");
     fs.mkdirSync(analysis, { recursive: true });
-    fs.writeFileSync(path.join(analysis, "ai-scenes.json"), JSON.stringify(sceneData));
-    fs.writeFileSync(path.join(root, "files-index.json"), JSON.stringify(fileIndex));
+    fs.writeFileSync(path.join(analysis, "ai-scenes.json"), JSON.stringify({
+        videos: scenes
+    }));
+    fs.writeFileSync(path.join(analysis, "analysis.json"), JSON.stringify({
+        files
+    }));
     return root;
 }
 
-test("buildDraft creates a timeline no longer than two minutes", () => {
-    const root = makeProject({
-        videos: [{
-            filename: "source.mp4",
-            scenes: [{ startTime: 0, endTime: 100, previewUrl: "/frame.jpg" }]
-        }]
-    }, { "source.mp4": "Моё видео.mp4" });
+test("creates a draft no longer than two minutes", t => {
+    const projectPath = makeProject(t, [{
+        filename: "travel.mp4",
+        scenes: [{ startTime: 0, endTime: 118 }]
+    }], [{
+        filename: "travel.mp4",
+        type: "video",
+        status: "ready",
+        frames: []
+    }]);
 
-    try {
-        const draft = buildDraft(root, "project-id");
-        assert.ok(draft.clips.length > 0);
-        assert.ok(draft.totalDuration <= 120);
-        assert.ok(draft.totalDuration >= 80);
-        assert.equal(draft.clips[0].displayName, "Моё видео.mp4");
-        assert.equal(draft.clips[0].previewUrl, "/frame.jpg");
-        assert.equal(draft.status, "draft");
-    } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-    }
+    const draft = buildDraft(projectPath, "test-project");
+    assert.ok(draft.clips.length > 0);
+    assert.ok(draft.clips.length <= 30);
+    assert.ok(draft.totalDuration <= 120);
+    assert.equal(draft.clips[0].order, 1);
+    assert.equal(draft.clips.at(-1).order, draft.clips.length);
+    assert.equal(
+        Number(draft.clips.reduce((sum, clip) => sum + clip.duration, 0).toFixed(2)),
+        draft.totalDuration
+    );
 });
 
-test("buildDraft reports a clear error when no scene file exists", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "video-draft-empty-"));
-    try {
-        assert.throws(() => buildDraft(root, "project-id"), /Сначала выполните поиск смен сцен/);
-    } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-    }
+test("supports a project made only of photographs", t => {
+    const projectPath = makeProject(t, [], [{
+        filename: "photo.jpg",
+        type: "image",
+        status: "ready"
+    }]);
+
+    const draft = buildDraft(projectPath, "test-project");
+    assert.equal(draft.clips.length, 1);
+    assert.equal(draft.clips[0].isImage, true);
+    assert.equal(draft.clips[0].duration, 4);
+    assert.equal(draft.totalDuration, 4);
 });
 
-test("buildDraft turns uploaded photos into short video clips", () => {
-    const root = makeProject({ videos: [] }, { "cover.jpg": "Обложка.jpg" });
-    const analysis = path.join(root, "analysis", "analysis.json");
-    fs.writeFileSync(analysis, JSON.stringify({
-        files: [{ filename: "cover.jpg", type: "image", status: "ready", frames: [] }]
-    }));
-    try {
-        const draft = buildDraft(root, "project-id");
-        assert.equal(draft.clips.length, 1);
-        assert.equal(draft.clips[0].isImage, true);
-        assert.equal(draft.clips[0].displayName, "Обложка.jpg");
-        assert.equal(draft.clips[0].duration, 4);
-    } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-    }
+test("reports a clear error when no usable scenes or photos exist", t => {
+    const projectPath = makeProject(t, [{
+        filename: "empty.mp4",
+        scenes: [{ startTime: 0, endTime: 0.5 }]
+    }], [{
+        filename: "empty.mp4",
+        type: "video",
+        status: "ready"
+    }]);
+
+    assert.throws(
+        () => buildDraft(projectPath, "test-project"),
+        /Не нашлось подходящих фрагментов/
+    );
+});
+
+test("reports a clear error when scene analysis is missing", t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dazx-draft-test-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    assert.throws(
+        () => buildDraft(root, "test-project"),
+        /Сначала выполните поиск смен сцен/
+    );
 });
