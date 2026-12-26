@@ -195,7 +195,7 @@ function createTelegramBot(options = {}) {
     }
 
     async function updateWorkflowMessage(chatId, projectId, text) {
-        const key = "workflow:" + projectId;
+        const key = projectId;
         const current = renderStatusMessages.get(key);
         if (!current) {
             const message = await sendMessage(chatId, "🎬 DAZX — автоматический монтаж\n" + text);
