@@ -35,6 +35,8 @@ jobs:
           node --check src/services/local-scene-analysis.js
           node --check src/services/draft-builder.js
           node --check src/services/prompt-editor.js
+          node --check src/services/templates.js
+          node --check src/services/subtitles.js
           node --check src/services/video-render.js
           node -e "const fs=require('fs'); for (const file of ['public/index.html','public/project.html','public/editor.html']) { const html=fs.readFileSync(file,'utf8'); for (const part of html.split('<script>').slice(1)) new Function(part.split('</script>')[0]); }"
       - name: Запустить тесты
