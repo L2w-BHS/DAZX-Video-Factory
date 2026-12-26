@@ -156,7 +156,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 const y = editor.captions.position === "top" ? "h*0.08"
                     : editor.captions.position === "center" ? "(h-text_h)/2" : "h*0.82-text_h/2";
                 filters.push("drawtext=textfile='" + escapedTitlePath + "':fontcolor=0x" + color +
-                    ":fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
+                    ":font=\x27" + editor.captions.fontFamily + "\x27:fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
                     ":bordercolor=0x" + outline + ":x=(w-text_w)/2:y=" + y);
             }
             filters.push("format=yuv420p");
