@@ -47,7 +47,66 @@ const CLIENTS_DIR = path.join(STORAGE_DIR, "clients");
 fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 fs.mkdirSync(CLIENTS_DIR, { recursive: true });
 
-const telegramBot = createTelegramBot({ projectsDir: PROJECTS_DIR });
+const telegramBot = createTelegramBot({
+    projectsDir: PROJECTS_DIR,
+    getWorkspaceStyles: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR).styles,
+    createWorkspaceProject: styleId => {
+        const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
+        return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
+    },
+    runAutomaticWorkflow
+});
+
+async function runAutomaticWorkflow(projectId, update = () => {}) {
+    if (!safeId(projectId)) throw new Error("Некорректный ID проекта.");
+    const projectPath = path.join(PROJECTS_DIR, projectId);
+    if (!fs.existsSync(path.join(projectPath, "project.json"))) throw new Error("Проект не найден.");
+
+    update("Проверяю исходники и подготавливаю кадры…");
+    await analyzeProject(projectPath, projectId);
+
+    update(process.env.GROQ_API_KEY
+        ? "ИИ изучает сцены и выбирает удачные моменты…"
+        : "ИИ-ключ не настроен. Подбираю фрагменты локально…");
+    await analyzeProjectWithGroq(projectPath, projectId);
+
+    update("Формирую последовательность ролика и применяю выбранный стиль…");
+    const draft = buildDraft(projectPath, projectId);
+    if (!draft.clips || !draft.clips.length) throw new Error("Не удалось подобрать фрагменты для монтажа.");
+
+    update("Собираю видео. Это может занять несколько минут…");
+    const statusPath = path.join(projectPath, "analysis", "render-status.json");
+    const initial = {
+        status: "processing",
+        progress: 3,
+        message: "Автоматический монтаж запущен…",
+        projectId,
+        startedAt: new Date().toISOString()
+    };
+    renderJobs.set(projectId, initial);
+    fs.writeFileSync(statusPath, JSON.stringify(initial, null, 2), "utf8");
+
+    const result = await renderProject(projectPath, projectId, progress => {
+        const next = { ...initial, ...progress, status: progress.status === "completed" ? "completed" : "processing" };
+        renderJobs.set(projectId, next);
+        fs.writeFileSync(statusPath, JSON.stringify(next, null, 2), "utf8");
+        if (progress.message) update(progress.message + (Number.isFinite(Number(progress.progress)) ? " · " + Math.round(progress.progress) + "%" : ""));
+    });
+
+    const completed = {
+        ...result,
+        telegramStatus: "sending",
+        telegramMessage: "Экспорт завершён. Отправляем файл в Telegram…"
+    };
+    renderJobs.set(projectId, completed);
+    fs.writeFileSync(statusPath, JSON.stringify(completed, null, 2), "utf8");
+    const projectFile = path.join(projectPath, "project.json");
+    const project = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+    project.status = "rendered";
+    project.renderedAt = new Date().toISOString();
+    fs.writeFileSync(projectFile, JSON.stringify(project, null, 2), "utf8");
+    return result;
+}
 
 function checkFFmpeg() {
     return new Promise((resolve) => {
