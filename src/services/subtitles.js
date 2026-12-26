@@ -50,6 +50,14 @@ async function transcribeChunk(filePath, apiKey, language) {
         : segments.map(segment => ({ start: Number(segment.start), end: Number(segment.end), text: String(segment.text || "").trim() }));
     return normalized.filter(item => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end > item.start && item.text);
 }
+async function hasAudio(sourcePath) {
+    try {
+        const result = await execFileAsync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", sourcePath], { maxBuffer: 1024 * 1024 });
+        return Boolean(result.stdout.trim());
+    } catch (_) {
+        return false;
+    }
+}
 async function extractChunks(sourcePath, outputDir) {
     fs.rmSync(outputDir, { recursive: true, force: true });
     fs.mkdirSync(outputDir, { recursive: true });
@@ -85,6 +93,15 @@ async function transcribeProject(projectPath, projectId, options = {}) {
         throw error;
     }
     const allSegments = [];
+    const audioSources = [];
+    for (const entry of sources) {
+        if (await hasAudio(path.join(filesDir, entry.name))) audioSources.push(entry);
+    }
+    if (!audioSources.length) {
+        const error = new Error("В загруженных видео и аудиофайлах не найдено звуковых дорожек.");
+        error.statusCode = 400;
+        throw error;
+    }
     const tempRoot = path.join(projectPath, "analysis", "transcription-temp");
     fs.mkdirSync(path.dirname(tempRoot), { recursive: true });
     let completed = 0;
