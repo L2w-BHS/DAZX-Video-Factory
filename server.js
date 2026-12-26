@@ -10,6 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { analyzeProject } = require("./src/services/media-analysis");
 const { analyzeProjectLocally } = require("./src/services/local-scene-analysis");
+const { buildDraft } = require("./src/services/draft-builder");
 
 const app = express();
 
@@ -327,6 +328,26 @@ app.post("/api/projects/:id/ai-scenes", async (req, res) => {
         console.error("Ошибка ИИ-анализа сцен:", error);
         res.status(error.statusCode || 500).json({ error: error.message || "Не удалось выполнить ИИ-анализ" });
     }
+});
+
+app.post("/api/projects/:id/draft", (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const draft = buildDraft(projectPath, req.params.id);
+        res.json(draft);
+    } catch (error) {
+        console.error("Ошибка создания черновика:", error);
+        res.status(error.statusCode || 500).json({ error: error.message || "Не удалось создать черновик" });
+    }
+});
+
+app.get("/api/projects/:id/draft", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const draftPath = path.join(PROJECTS_DIR, req.params.id, "analysis", "draft.json");
+    if (!fs.existsSync(draftPath)) return res.status(404).json({ error: "Черновик ещё не создан" });
+    res.sendFile(draftPath);
 });
 
 app.get("/api/projects/:id/ai-scenes", (req, res) => {
