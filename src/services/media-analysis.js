@@ -44,12 +44,12 @@ async function createVideoFrames(filePath, outputDir) {
     ], { maxBuffer: 10 * 1024 * 1024 });
 
     return fs.readdirSync(outputDir)
-        .filter(name => /^frame-\\d{6}\\.jpg$/i.test(name))
+        .filter(name => /^frame-\d{6}\.jpg$/i.test(name))
         .sort()
         .map(filename => ({
             filename,
             // Нумерация начинается с кадра 1, который соответствует времени 0 секунд.
-            time: (Number(filename.match(/\\d+/)[0]) - 1) / 3
+            time: (Number(filename.match(/\d+/)[0]) - 1) / 3
         }));
 }
 
