@@ -84,7 +84,9 @@ function createReviewKeyboard(projectId) {
 }
 
 function createTelegramBot(options = {}) {
-    const token = String(options.token || process.env.TELEGRAM_BOT_TOKEN || "").trim();
+    const token = options.token !== undefined
+        ? String(options.token || "").trim()
+        : String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
     const projectsDir = options.projectsDir;
     const allowedChatIds = options.allowedChatIds || parseAllowedChatIds();
     const logger = options.logger || console;
