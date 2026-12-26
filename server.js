@@ -399,12 +399,24 @@ app.post("/api/projects/:id/render", (req, res) => {
                 clip.filename + "|" + clip.startTime + "|" + clip.endTime,
                 clip
             ]));
+            if (req.body.clips.length > 30) return res.status(400).json({ error: "В одном ролике можно использовать не более 30 фрагментов." });
             const chosen = req.body.clips
                 .map(clip => allowed.get(String(clip.filename) + "|" + Number(clip.startTime) + "|" + Number(clip.endTime)))
                 .filter(Boolean);
-            if (!chosen.length) return res.status(400).json({ error: "Оставьте хотя бы один фрагмент для видео." });
-            savedDraft.clips = chosen.map((clip, index) => ({ ...clip, order: index + 1 }));
-            savedDraft.totalDuration = Number(chosen.reduce((sum, clip) => sum + Number(clip.duration), 0).toFixed(2));
+            const unique = [];
+            const seen = new Set();
+            for (const clip of chosen) {
+                const key = clip.filename + "|" + clip.startTime + "|" + clip.endTime;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    unique.push(clip);
+                }
+            }
+            if (!unique.length) return res.status(400).json({ error: "Оставьте хотя бы один фрагмент для видео." });
+            const totalDuration = unique.reduce((sum, clip) => sum + Number(clip.endTime) - Number(clip.startTime), 0);
+            if (totalDuration > 120) return res.status(400).json({ error: "Длительность ролика не должна превышать 2 минуты." });
+            savedDraft.clips = unique.map((clip, index) => ({ ...clip, order: index + 1 }));
+            savedDraft.totalDuration = Number(totalDuration.toFixed(2));
             const musicFilename = req.body.musicFilename ? String(req.body.musicFilename) : "";
             if (musicFilename) {
                 if (path.basename(musicFilename) !== musicFilename ||
