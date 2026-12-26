@@ -8,6 +8,7 @@ const { execFile } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { analyzeProject } = require("./src/services/media-analysis");
 
 const app = express();
 
@@ -298,6 +299,36 @@ app.get("/project/:id", (req, res) => {
         return res.status(400).send("Некорректный ID проекта");
     }
     res.sendFile(path.join(__dirname, "public", "project.html"));
+});
+
+// Анализ материалов проекта: метаданные и кадры из каждого видео
+app.post("/api/projects/:id/analyze", async (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const analysis = await analyzeProject(projectPath, req.params.id);
+        res.json(analysis);
+    } catch (error) {
+        console.error("Ошибка анализа материалов:", error);
+        res.status(error.statusCode || 500).json({ error: error.message || "Не удалось проанализировать материалы" });
+    }
+});
+
+app.get("/api/projects/:id/analysis", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const analysisPath = path.join(PROJECTS_DIR, req.params.id, "analysis", "analysis.json");
+    if (!fs.existsSync(analysisPath)) return res.status(404).json({ error: "Анализ ещё не выполнен" });
+    res.sendFile(analysisPath);
+});
+
+app.get("/api/projects/:id/analysis/frames/:fileKey/:filename", (req, res) => {
+    if (!safeId(req.params.id) || !/^[a-f0-9]{20}$/.test(req.params.fileKey) || !/^frame-\d{2}\.jpg$/.test(req.params.filename)) {
+        return res.status(400).json({ error: "Некорректный адрес кадра" });
+    }
+    const framePath = path.join(PROJECTS_DIR, req.params.id, "analysis", req.params.fileKey, req.params.filename);
+    if (!fs.existsSync(framePath) || !fs.statSync(framePath).isFile()) return res.status(404).json({ error: "Кадр не найден" });
+    res.sendFile(framePath);
 });
 
 const PORT = process.env.PORT || 3001;
