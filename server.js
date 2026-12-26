@@ -13,7 +13,7 @@ const { buildDraft } = require("./src/services/draft-builder");
 const { readSettings, saveSettings, normalizeSettings, interpretPrompt } = require("./src/services/prompt-editor");
 const { renderProject } = require("./src/services/video-render");
 const { readTemplates, createTemplate, updateTemplate, deleteTemplate } = require("./src/services/templates");
-const { transcribeProject, readSubtitles } = require("./src/services/subtitles");
+const { transcribeProject, readSubtitles, buildTimelineSrt } = require("./src/services/subtitles");
 const renderJobs = new Map();
 
 const app = express();
@@ -586,6 +586,10 @@ app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
         }
         draft.totalDuration = Number(totalDuration.toFixed(2));
         fs.writeFileSync(draftPath, JSON.stringify(draft, null, 2), "utf8");
+        const subtitleData = readSubtitles(projectPath);
+        if (subtitleData) {
+            fs.writeFileSync(path.join(projectPath, "analysis", "subtitles.srt"), buildTimelineSrt(subtitleData.words || [], draft.clips), "utf8");
+        }
         res.json({ success: true, draft });
     } catch (error) {
         console.error("Ошибка сохранения таймлайна:", error);
