@@ -201,6 +201,11 @@ app.post(
             });
         }
 
+        const activeRender = renderJobs.get(req.params.id);
+        if (activeRender && activeRender.status === "processing") {
+            return res.status(409).json({ error: "Дождитесь завершения сборки видео, прежде чем добавлять новые материалы." });
+        }
+
         const projectPath = path.join(
             PROJECTS_DIR,
             req.params.id
@@ -238,6 +243,7 @@ app.post(
         fs.writeFileSync(indexPath, JSON.stringify(fileIndex, null, 2), "utf8");
         // Новые исходники делают прежний анализ и черновик устаревшими.
         fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
+        renderJobs.delete(req.params.id);
         res.status(201).json({
             success: true,
             files: req.files.map(file => ({
