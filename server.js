@@ -41,6 +41,8 @@ const PROJECTS_DIR = path.join(__dirname, "storage", "projects");
 
 fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 
+const telegramBot = createTelegramBot({ projectsDir: PROJECTS_DIR });
+
 function checkFFmpeg() {
     return new Promise((resolve) => {
         execFile("ffmpeg", ["-version"], (error, stdout) => {
@@ -179,7 +181,7 @@ app.get("/api/status", async (req, res) => {
         ai: process.env.GROQ_API_KEY ? "groq_configured" : "local_ready",
         ai_provider: process.env.GROQ_API_KEY ? "Groq" : "Локальный анализ",
         ai_model: process.env.GROQ_API_KEY ? (process.env.GROQ_MODEL || "qwen/qwen3.8-27b") : null,
-        telegram: "not_connected"
+        telegram: telegramBot.configured ? "connected" : "not_configured"
     });
 });
 
@@ -802,6 +804,11 @@ app.post("/api/projects/:id/render", (req, res) => {
             fs.writeFileSync(statusPath, JSON.stringify(next, null, 2), "utf8");
         }).then(result => {
             renderJobs.set(req.params.id, result);
+            if (telegramBot.configured) {
+                telegramBot.notifyRenderCompleted(req.params.id, result).catch(error => {
+                    console.error("[Telegram] Не удалось отправить готовый ролик:", error.message);
+                });
+            }
         }).catch(error => {
             const failed = {
                 status: "error",
