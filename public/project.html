@@ -4,398 +4,175 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111111">
-  <title>Проект — Рабочее пространство</title>
+  <title>Проект — Видеомонтаж</title>
   <style>
-    :root{--bg:#111;--surface:#1b1b1b;--surface2:#222;--border:#303030;--text:#f4f4f4;--muted:#999;--pink:#ed91b5;--pinkbg:#35212a;--green:#83c9a0}
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{min-height:100vh;background:var(--bg);color:var(--text);font:14px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    button,input{font:inherit}button{cursor:pointer}
-    .shell{max-width:1160px;margin:auto;padding:0 30px 60px}
-    header{height:72px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;margin-bottom:34px}
-    .back{color:var(--muted);text-decoration:none;font-size:13px}.back:hover{color:var(--pink)}
-    .top-note{color:var(--muted);font-size:12px}
-    .heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:28px}
-    h1{font-size:29px;font-weight:600;letter-spacing:-.8px;overflow-wrap:anywhere}
-    .sub{color:var(--muted);margin-top:9px;font-size:12px}
-    .button{border:1px solid var(--pink);background:var(--pink);color:#21151b;padding:11px 16px;border-radius:7px;font-size:12px;font-weight:650}
-    .button.secondary{background:transparent;color:var(--text);border-color:#444}
-    .button:hover{filter:brightness(1.08)}
-    .notice{display:none;margin-bottom:18px;padding:12px 15px;border:1px solid #634356;background:#28202a;color:var(--pink);border-radius:7px;font-size:12px}
+    :root{color-scheme:dark;--bg:#101010;--panel:#191919;--panel2:#202020;--line:#303030;--text:#f5f5f5;--muted:#929292;--pink:#ed91b5;--pink-soft:#39242e;--green:#88c9a1;--red:#e58b8b}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:14px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+    .shell{width:min(980px,100% - 40px);margin:auto;padding-bottom:70px}
+    header{height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;margin-bottom:38px}
+    a{color:inherit}.back{color:var(--muted);text-decoration:none;font-size:12px}.back:hover{color:var(--pink)}
+    .top-note{font-size:11px;color:var(--muted)}
+    .hero{margin-bottom:28px}.eyebrow{font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:var(--pink);margin-bottom:10px}
+    h1{font-size:clamp(25px,4vw,36px);letter-spacing:-1px;font-weight:620;margin:0;overflow-wrap:anywhere}
+    .subtitle{color:var(--muted);font-size:13px;line-height:1.7;margin:10px 0 0;max-width:620px}
+    .notice{display:none;margin:18px 0;padding:13px 15px;border:1px solid #684253;background:#261d22;color:#f2b6ce;border-radius:9px;font-size:12px;line-height:1.6}
     .notice.error{border-color:#633d3d;background:#2b1c1c;color:#efa1a1}
-    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:26px}
-    .stat,.panel{background:var(--surface);border:1px solid var(--border);border-radius:9px}
-    .stat{padding:17px 19px}.label{font-size:11px;color:var(--muted)}.value{font-size:21px;font-weight:600;margin-top:8px}
-    .grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.65fr);gap:16px;align-items:start}
-    .panel{padding:20px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:17px}
-    h2{font-size:15px;font-weight:600}.muted{color:var(--muted);font-size:11px}
-    .files{display:flex;flex-direction:column;gap:9px}
-    .file{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#202020;border:1px solid #303030;border-radius:7px;min-width:0}
-    .file-main{display:flex;align-items:center;gap:11px;min-width:0}
-    .file-icon{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;background:var(--pinkbg);color:var(--pink);border-radius:7px;font-size:16px}
-    .file-name{font-size:12px;overflow-wrap:anywhere}.file-meta{font-size:10px;color:var(--muted);margin-top:5px}
-    .file-actions{display:flex;gap:7px;flex-shrink:0}
-    .small{padding:7px 10px;border:1px solid #59404b;background:transparent;color:var(--pink);border-radius:6px;font-size:10px}
-    .empty{padding:34px 18px;text-align:center;border:1px dashed #414141;border-radius:8px;color:var(--muted);font-size:12px;line-height:1.7}
-    .upload{display:block;margin-top:14px;padding:25px 16px;text-align:center;border:1px dashed #684253;border-radius:8px;background:#191719;cursor:pointer}
-    .upload:hover{border-color:var(--pink);background:#241c21}.upload strong{font-size:12px}.upload p{font-size:10px;color:var(--muted);margin-top:7px}.upload input{display:none}
-    .selected{margin-top:12px;color:var(--muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
-    .preview{margin-top:16px;display:none;background:#090909;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-    .preview video,.preview img,.preview audio{display:block;width:100%;max-height:430px}.preview img{object-fit:contain;background:#080808}
-    .preview audio{padding:20px}
-    .preview-caption{padding:10px 12px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
-    .details{display:flex;flex-direction:column;gap:15px}.detail{padding-bottom:14px;border-bottom:1px solid var(--border)}.detail:last-child{border:0;padding:0}
-    .detail strong{display:block;font-size:12px;font-weight:550;margin-top:6px;overflow-wrap:anywhere}
-    .status{display:inline-flex;align-items:center;gap:7px;color:var(--green);font-size:11px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
-    .analysis-panel{margin-top:16px}.analysis-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:16px}.analysis-tile{background:#202020;border:1px solid #303030;border-radius:7px;padding:12px}.analysis-tile strong{display:block;font-size:19px;margin-top:6px}.analysis-item{padding:14px 0;border-top:1px solid var(--border)}.analysis-item:first-child{border-top:0}.analysis-item-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.analysis-item-title{font-size:12px;font-weight:600;overflow-wrap:anywhere}.analysis-meta{color:var(--muted);font-size:10px;margin-top:6px;line-height:1.6}.frames{display:flex;gap:8px;overflow-x:auto;margin-top:11px}.frames img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#090909;border:1px solid var(--border)}.analysis-empty{color:var(--muted);font-size:11px;line-height:1.6}.ai-panel{margin-top:16px}.ai-video{padding:16px 0;border-top:1px solid var(--border)}.ai-video:first-child{border-top:0}.ai-summary{font-size:12px;line-height:1.7;margin-top:8px}.ai-scene{display:grid;grid-template-columns:94px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid #303030}.ai-time{font-size:11px;color:var(--pink);font-variant-numeric:tabular-nums}.ai-scene p{font-size:11px;line-height:1.6;color:#ddd}.ai-scene small{display:block;color:var(--muted);font-size:10px;line-height:1.5;margin-top:5px}.ai-tag{display:inline-block;font-size:9px;color:var(--muted);border:1px solid #444;border-radius:20px;padding:3px 7px;margin-top:7px}.ai-tag.good{color:var(--green);border-color:#355343}.ai-tag.weak{color:#e4a0a0;border-color:#604040}
-    @media(max-width:600px){.analysis-summary{grid-template-columns:repeat(2,1fr)}}
-    @media(max-width:760px){.shell{padding:0 16px 40px}.grid{grid-template-columns:1fr}.heading{flex-direction:column}.stats{gap:8px}.stat{padding:13px}.value{font-size:18px}.file{align-items:flex-start;flex-direction:column}.file-actions{align-self:flex-end}}
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:32px 0 22px}
+    .step{position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:13px 12px;border:1px solid var(--line);border-radius:9px;background:#151515;transition:background .3s,border-color .3s,transform .3s}
+    .step-number{width:27px;height:27px;display:grid;place-items:center;flex:none;border-radius:50%;border:1px solid #484848;color:var(--muted);font-size:11px;transition:all .3s}
+    .step-label{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .step.active{border-color:#805269;background:#241b20;transform:translateY(-2px)}
+    .step.active .step-number{background:var(--pink);border-color:var(--pink);color:#21151b;box-shadow:0 0 0 5px #ed91b51c}
+    .step.active .step-label,.step.done .step-label{color:var(--text)}
+    .step.done .step-number{background:var(--green);border-color:var(--green);color:#102017}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:clamp(18px,3vw,27px);margin-top:14px;animation:rise .45s ease both}
+    @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes breathe{0%,100%{box-shadow:0 0 0 0 #ed91b500}50%{box-shadow:0 0 0 7px #ed91b512}}
+    @keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+    .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+    h2{font-size:16px;font-weight:600;margin:0}.hint{font-size:12px;line-height:1.65;color:var(--muted);margin:7px 0 0}
+    .count{font-size:11px;color:var(--muted);white-space:nowrap}
+    .dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:190px;padding:25px;border:1px dashed #765064;border-radius:10px;background:#1d181b;transition:.25s;cursor:pointer}
+    .dropzone:hover,.dropzone.drag{border-color:var(--pink);background:#281e24;transform:translateY(-1px)}
+    .drop-icon{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--pink-soft);color:var(--pink);font-size:22px;margin-bottom:13px}
+    .dropzone strong{font-size:13px;font-weight:600}.dropzone span{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.6}
+    .dropzone input{display:none}
+    .file-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+    .file-row{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#1d1d1d;min-width:0}
+    .file-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--pink-soft);color:var(--pink);flex:none}
+    .file-info{min-width:0;flex:1}.file-name{font-size:11px;overflow-wrap:anywhere}.file-size{font-size:10px;color:var(--muted);margin-top:4px}
+    .muted{color:var(--muted)}.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+    .button{border:1px solid var(--pink);background:var(--pink);color:#21151b;border-radius:8px;padding:12px 17px;font-size:12px;font-weight:650;transition:transform .2s,filter .2s,background .2s}
+    .button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+    .button.secondary{background:transparent;color:var(--text);border-color:#484848}.button.secondary:hover{border-color:var(--pink);color:var(--pink)}
+    .button.full{width:100%}.helper{font-size:10px;color:var(--muted);line-height:1.6;margin-top:11px}
+    .progress-card{display:none}.progress-top{display:flex;align-items:center;justify-content:space-between;gap:12px}.progress-title{font-size:13px;font-weight:600}.progress-percent{font-size:12px;color:var(--pink);font-variant-numeric:tabular-nums}
+    .progress-track{height:7px;border-radius:10px;background:#303030;overflow:hidden;margin-top:14px}
+    .progress-fill{height:100%;width:0;background:linear-gradient(90deg,#d879a2,#f3b4cd,#d879a2);background-size:200% 100%;border-radius:10px;transition:width .5s ease;animation:shimmer 2s linear infinite}
+    .progress-message{font-size:11px;color:var(--muted);margin-top:10px;min-height:17px}
+    .pulse{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pink);margin-right:8px;animation:breathe 1.6s infinite}
+    .clip-list{display:flex;flex-direction:column;gap:9px}.clip{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;background:#202020;border:1px solid #303030;border-radius:9px;animation:rise .35s ease both}
+    .clip img{width:90px;height:58px;object-fit:cover;border-radius:6px;background:#111}.clip-placeholder{width:90px;height:58px;border-radius:6px;background:#30232a;display:grid;place-items:center;color:var(--pink)}
+    .clip-name{font-size:11px;overflow-wrap:anywhere}.clip-time{font-size:10px;color:var(--pink);margin-top:6px;font-variant-numeric:tabular-nums}
+    .clip-duration{font-size:10px;color:var(--muted);white-space:nowrap}
+    .summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;margin-bottom:14px;background:#241c21;border:1px solid #49303a;border-radius:9px}
+    .summary strong{font-size:14px}.summary span{font-size:11px;color:#c9aebb}
+    .result-video{width:100%;max-height:520px;display:block;background:#050505;border-radius:9px;margin-top:16px}
+    .result-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+    .success-mark{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#1f3829;color:var(--green);font-size:22px;margin-bottom:14px}
+    .secondary-details{margin-top:20px;border-top:1px solid var(--line);padding-top:15px}
+    .secondary-details summary{font-size:11px;color:var(--muted);cursor:pointer}.secondary-details .file-list{margin-top:12px}
+    .empty{padding:20px;text-align:center;color:var(--muted);font-size:12px;border:1px dashed #444;border-radius:8px}
+    @media(max-width:650px){.shell{width:calc(100% - 28px)}header{height:60px;margin-bottom:27px}.steps{gap:5px}.step{padding:9px 6px;justify-content:center;flex-direction:column;gap:5px}.step-label{font-size:9px}.step-number{width:24px;height:24px}.clip{grid-template-columns:70px minmax(0,1fr)}.clip img,.clip-placeholder{width:70px;height:50px}.clip-duration{grid-column:2}.card-head{flex-direction:column}.count{white-space:normal}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
   </style>
 </head>
 <body>
-  <div class="shell">
+  <main class="shell">
     <header>
       <a class="back" href="/">← Все проекты</a>
-      <div class="top-note">Рабочее пространство</div>
+      <div class="top-note">Создание видео · простое рабочее пространство</div>
     </header>
 
-    <div class="heading">
-      <div>
-        <h1 id="project-name">Загрузка проекта…</h1>
-        <p class="sub" id="project-date">Получаем информацию</p>
+    <section class="hero">
+      <div class="eyebrow">Ваш проект</div>
+      <h1 id="project-name">Открываем проект…</h1>
+      <p class="subtitle">Добавьте материалы — остальное приложение сделает само. Вы сможете посмотреть результат перед тем, как скачать видео.</p>
+    </section>
+
+    <nav class="steps" aria-label="Этапы создания видео">
+      <div class="step active" data-step="1"><span class="step-number">1</span><span class="step-label">Материалы</span></div>
+      <div class="step" data-step="2"><span class="step-number">2</span><span class="step-label">Подготовка</span></div>
+      <div class="step" data-step="3"><span class="step-number">3</span><span class="step-label">Проверка</span></div>
+      <div class="step" data-step="4"><span class="step-number">4</span><span class="step-label">Готовое видео</span></div>
+    </nav>
+
+    <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+    <section class="card" id="materials-card">
+      <div class="card-head">
+        <div><h2>1. Добавьте свои материалы</h2><p class="hint">Перетащите сюда видео или нажмите, чтобы выбрать файлы на компьютере.</p></div>
+        <span class="count" id="file-count">0 файлов</span>
       </div>
-      <button class="button" onclick="document.getElementById('file-input').click()">＋ Добавить материалы</button>
-    </div>
-
-    <div class="notice" id="notice"></div>
-
-    <div class="stats">
-      <div class="stat"><div class="label">Материалов</div><div class="value" id="file-count">—</div></div>
-      <div class="stat"><div class="label">Создан</div><div class="value" id="created-date">—</div></div>
-      <div class="stat"><div class="label">Состояние</div><div class="value" style="font-size:14px;margin-top:13px"><span class="status"><i class="dot"></i> Готов к работе</span></div></div>
-    </div>
-
-    <div class="grid">
-      <section class="panel">
-        <div class="panel-head"><h2>Материалы проекта</h2><span class="muted" id="list-count">0 файлов</span></div>
-        <div class="files" id="files"><div class="empty">Загружаем список материалов…</div></div>
-        <div class="preview" id="preview"></div>
-      </section>
-
-      <aside class="panel">
-        <div class="panel-head"><h2>О проекте</h2></div>
-        <div class="details">
-          <div class="detail"><span class="label">Название</span><strong id="detail-name">—</strong></div>
-          <div class="detail"><span class="label">Дата создания</span><strong id="detail-date">—</strong></div>
-          <div class="detail"><span class="label">Подготовка к монтажу</span><strong>Сначала проверим файлы и подготовим кадры для будущего плана монтажа.</strong></div>
-        </div>
-        <label class="upload">
-          <strong>＋ Выбрать файлы</strong>
-          <p>Видео, изображения и аудио до 500 МБ каждый</p>
-          <input type="file" id="file-input" multiple accept="video/*,audio/*,image/*">
-        </label>
-        <div class="selected" id="selected">Файлы не выбраны.</div>
-        <button class="button" id="upload-button" style="width:100%;margin-top:14px" disabled onclick="uploadFiles()">Загрузить материалы</button>
-        <button class="button secondary" id="analyze-button" style="width:100%;margin-top:9px" onclick="analyzeMaterials()">Анализировать материалы</button>
-        <button class="button secondary" id="ai-analyze-button" style="width:100%;margin-top:9px" onclick="analyzeScenesWithAI()">Найти смены сцен</button>
-        <button class="button" id="draft-button" style="width:100%;margin-top:9px" onclick="createDraft()">Собрать черновик ролика</button>
-        <p class="muted" style="margin-top:8px;line-height:1.5">Бесплатный анализ на компьютере: найдём смены сцен и подготовим черновую разметку видео. Файлы никуда не отправляются.</p>
-      </aside>
-    </div>
-    <section class="panel analysis-panel" id="analysis-panel" style="display:none">
-      <div class="panel-head"><h2>Результаты анализа</h2><span class="muted" id="analysis-date"></span></div>
-      <div id="analysis-content"></div>
+      <label class="dropzone" id="dropzone">
+        <span class="drop-icon">↑</span>
+        <strong>Перетащите файлы сюда</strong>
+        <span>или нажмите, чтобы выбрать на компьютере<br>Поддерживаются видео, фото и аудио</span>
+        <input type="file" id="file-input" multiple accept="video/*,audio/*,image/*">
+      </label>
+      <div class="file-list" id="selected-files"></div>
+      <div class="actions">
+        <button class="button" id="upload-button" disabled>Добавить материалы</button>
+        <button class="button secondary" id="prepare-button" disabled>Подготовить ролик</button>
+      </div>
+      <p class="helper">Материалы остаются на вашем компьютере. Подготовка выполняется локально, без отправки видео в сторонние сервисы.</p>
     </section>
-    <section class="panel ai-panel" id="draft-panel" style="display:none;margin-top:16px">
-      <div class="panel-head"><h2>Черновик ролика</h2><span class="muted" id="draft-duration"></span></div>
-      <div id="draft-content"></div>
+
+    <section class="card progress-card" id="progress-card">
+      <div class="progress-top"><div class="progress-title"><span class="pulse"></span><span id="progress-title">Подготавливаем материалы</span></div><div class="progress-percent" id="progress-percent">0%</div></div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <p class="progress-message" id="progress-message">Это может занять несколько минут — не закрывайте страницу.</p>
     </section>
-    <section class="panel ai-panel" id="ai-panel" style="display:none">
-      <div class="panel-head"><h2>Найденные сцены</h2><span class="muted" id="ai-date"></span></div>
-      <div id="ai-content"></div>
+
+    <section class="card" id="review-card" style="display:none">
+      <div class="card-head"><div><h2>2. Черновик готов</h2><p class="hint">Мы выбрали фрагменты из ваших материалов. Посмотрите, всё ли подходит.</p></div><span class="count" id="clip-count">0 фрагментов</span></div>
+      <div class="summary"><div><strong id="draft-time">00:00</strong><br><span>примерная длительность</span></div><span>До 2 минут</span></div>
+      <div class="clip-list" id="clip-list"></div>
+      <div class="actions"><button class="button full" id="render-button">Создать видео</button></div>
+      <p class="helper">Приложение соединит выбранные фрагменты, сохранит исходный звук и добавит тишину там, где в видео нет аудио.</p>
     </section>
-  </div>
+
+    <section class="card" id="result-card" style="display:none">
+      <div class="success-mark">✓</div>
+      <h2>Ваше видео готово</h2>
+      <p class="hint">Посмотрите ролик прямо здесь. Если всё нравится — скачайте его на компьютер.</p>
+      <video class="result-video" id="result-video" controls playsinline></video>
+      <div class="result-actions"><a class="button" id="download-button" href="#" download>Скачать видео</a><button class="button secondary" id="back-review-button">Посмотреть план</button></div>
+      <p class="helper" id="result-meta"></p>
+    </section>
+
+    <details class="secondary-details">
+      <summary>Показать добавленные файлы</summary>
+      <div class="file-list" id="all-files"><div class="empty">Файлы появятся здесь после загрузки.</div></div>
+    </details>
+  </main>
 
 <script>
-const projectId = location.pathname.split("/").filter(Boolean).pop();
-let selectedFiles = [];
-let project = null;
+const projectId=location.pathname.split("/").filter(Boolean).pop();
+let selectedFiles=[];
+let projectFiles=[];
+let currentDraft=null;
+let polling=false;
+const $=id=>document.getElementById(id);
+const api="/api/projects/"+encodeURIComponent(projectId);
 
-function formatDuration(seconds) {
-  if(!seconds)return "—";
-  const total=Math.round(seconds);const hours=Math.floor(total/3600);const minutes=Math.floor((total%3600)/60);const secs=total%60;
-  return hours ? hours+" ч "+minutes+" мин" : minutes ? minutes+" мин "+secs+" сек" : secs+" сек";
-}
-function formatDate(value) {
-  if (!value) return "—";
-  return new Date(value).toLocaleString("ru-RU", {day:"numeric",month:"long",year:"numeric"});
-}
-function formatSize(bytes) {
-  if (bytes < 1024*1024) return (bytes/1024).toFixed(0)+" КБ";
-  return (bytes/1024/1024).toFixed(1)+" МБ";
-}
-function showNotice(message, error=false) {
-  const node=document.getElementById("notice");
-  node.textContent=message;
-  node.className=error?"notice error":"notice";
-  node.style.display="block";
-}
-function kind(name) {
-  const ext=name.split(".").pop().toLowerCase();
-  if(["mp4","webm","mov","m4v","ogv"].includes(ext)) return ["Видео","▶","video"];
-  if(["jpg","jpeg","png","gif","webp","bmp","avif"].includes(ext)) return ["Изображение","▧","image"];
-  if(["mp3","wav","ogg","m4a","aac","flac"].includes(ext)) return ["Аудио","♫","audio"];
-  return ["Файл","▤","file"];
-}
-async function loadProject() {
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId));
-    const data=await response.json();
-    if(!response.ok) throw new Error(data.error||"Не удалось открыть проект");
-    project=data;
-    document.title=data.name+" — Рабочее пространство";
-    document.getElementById("project-name").textContent=data.name;
-    document.getElementById("project-date").textContent="Создан "+formatDate(data.createdAt);
-    document.getElementById("created-date").textContent=formatDate(data.createdAt);
-    document.getElementById("detail-name").textContent=data.name;
-    document.getElementById("detail-date").textContent=formatDate(data.createdAt);
-    document.getElementById("file-count").textContent=data.files.length;
-    document.getElementById("list-count").textContent=data.files.length+" файлов";
-    renderFiles(data.files);
-    loadAnalysis();
-    loadAIScenes();
-    loadDraft();
-  } catch(error) {
-    document.getElementById("project-name").textContent="Не удалось открыть проект";
-    document.getElementById("project-date").textContent="";
-    showNotice(error.message,true);
-  }
-}
-function renderFiles(files) {
-  const root=document.getElementById("files");
-  root.innerHTML="";
-  if(!files.length) {
-    root.innerHTML='<div class="empty">Здесь пока нет материалов.<br>Добавьте видео, фотографии или аудио, чтобы начать работу.</div>';
-    return;
-  }
-  files.forEach(file=>{
-    const [label,symbol,type]=kind(file.name);
-    const row=document.createElement("div");row.className="file";
-    const main=document.createElement("div");main.className="file-main";
-    const icon=document.createElement("div");icon.className="file-icon";icon.textContent=symbol;
-    const info=document.createElement("div");
-    const name=document.createElement("div");name.className="file-name";name.textContent=file.name;
-    const meta=document.createElement("div");meta.className="file-meta";meta.textContent=label+" · "+formatSize(file.size);
-    info.append(name,meta);main.append(icon,info);
-    const actions=document.createElement("div");actions.className="file-actions";
-    if(type!=="file") {
-      const view=document.createElement("button");view.className="small";view.textContent="Предпросмотр";
-      view.addEventListener("click",()=>previewFile(file,type));actions.append(view);
-    }
-    const download=document.createElement("a");download.className="small";download.textContent="Скачать";download.href=file.url;download.download=file.name;download.style.textDecoration="none";actions.append(download);
-    row.append(main,actions);root.append(row);
-  });
-}
-function previewFile(file,type) {
-  const root=document.getElementById("preview");
-  root.innerHTML="";
-  let media;
-  if(type==="video") {media=document.createElement("video");media.controls=true;media.autoplay=false;}
-  else if(type==="image") {media=document.createElement("img");media.alt=file.name;}
-  else {media=document.createElement("audio");media.controls=true;}
-  media.src=file.url;
-  const caption=document.createElement("div");caption.className="preview-caption";caption.textContent=file.name;
-  root.append(media,caption);root.style.display="block";
-  root.scrollIntoView({behavior:"smooth",block:"nearest"});
-}
-const input=document.getElementById("file-input");
-input.addEventListener("change",()=>{
-  selectedFiles=Array.from(input.files);
-  document.getElementById("selected").textContent=selectedFiles.length
-    ? "Выбрано: "+selectedFiles.map(file=>file.name).join(", ")
-    : "Файлы не выбраны.";
-  document.getElementById("upload-button").disabled=!selectedFiles.length;
-});
-async function loadAnalysis() {
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/analysis");
-    if(!response.ok)return;
-    const data=await response.json();
-    renderAnalysis(data);
-  } catch(error) { console.warn("Не удалось загрузить результаты анализа",error); }
-}
-function renderAnalysis(data) {
-  const panel=document.getElementById("analysis-panel");
-  const root=document.getElementById("analysis-content");
-  panel.style.display="block";root.innerHTML="";
-  document.getElementById("analysis-date").textContent="Проверено "+formatDate(data.analyzedAt);
-  const summary=data.summary||{};
-  const tiles=[["Файлов",summary.totalFiles||0],["Видео",summary.videos||0],["Фото",summary.images||0],["Аудио",summary.audio||0]];
-  const grid=document.createElement("div");grid.className="analysis-summary";
-  tiles.forEach(([label,value])=>{const tile=document.createElement("div");tile.className="analysis-tile";const caption=document.createElement("span");caption.className="label";caption.textContent=label;const number=document.createElement("strong");number.textContent=value;tile.append(caption,number);grid.append(tile);});
-  root.append(grid);
-  const duration=document.createElement("div");duration.className="analysis-meta";duration.textContent="Общая длительность видео и аудио: "+formatDuration(summary.totalDuration);root.append(duration);
-  (data.files||[]).forEach(item=>{
-    const row=document.createElement("div");row.className="analysis-item";
-    const head=document.createElement("div");head.className="analysis-item-head";
-    const title=document.createElement("div");title.className="analysis-item-title";title.textContent=item.filename;
-    const status=document.createElement("span");status.className="muted";status.textContent=item.status==="ready"?"Готово":item.status==="skipped"?"Пропущен":"Не удалось прочитать";
-    head.append(title,status);row.append(head);
-    const details=[];
-    if(item.duration)details.push("Длительность: "+formatDuration(item.duration));
-    if(item.video&&item.video.width)details.push(item.video.width+" × "+item.video.height);
-    if(item.video&&item.video.fps)details.push("FPS: "+item.video.fps);
-    if(item.audio&&item.audio.codec)details.push("Звук: "+item.audio.codec);
-    if(item.message)details.push(item.message);
-    const meta=document.createElement("div");meta.className="analysis-meta";meta.textContent=details.join(" · ")||"Основные данные файла получены.";row.append(meta);
-    if(item.frames&&item.frames.length){
-      const frameInfo=document.createElement("div");frameInfo.className="analysis-meta";
-      frameInfo.textContent="Кадров извлечено: "+item.frames.length+" · 3 кадра в секунду";
-      row.append(frameInfo);
-      const frames=document.createElement("div");frames.className="frames";
-      item.frames.forEach(frame=>{
-        const url=typeof frame==="string"?frame:frame.url;
-        const image=document.createElement("img");image.src=url;image.alt="Кадр из видео";image.loading="lazy";
-        if(frame&&typeof frame==="object"&&Number.isFinite(frame.time)){
-          image.title="Время: "+frame.time.toFixed(3)+" сек";
-        }
-        frames.append(image);
-      });
-      row.append(frames);
-    }
-    root.append(row);
-  });
-}
-function formatTime(seconds) {
-  const value=Math.max(0,Math.floor(Number(seconds)||0));
-  const minutes=Math.floor(value/60);
-  const rest=value%60;
-  return String(minutes).padStart(2,"0")+":"+String(rest).padStart(2,"0");
-}
-async function loadAIScenes() {
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/ai-scenes");
-    if(!response.ok)return;
-    renderAIScenes(await response.json());
-  } catch(error) { console.warn("Не удалось загрузить ИИ-анализ",error); }
-}
-function renderAIScenes(data) {
-  const panel=document.getElementById("ai-panel");
-  const root=document.getElementById("ai-content");
-  panel.style.display="block";root.innerHTML="";
-  document.getElementById("ai-date").textContent="Анализ от "+formatDate(data.analyzedAt);
-  (data.videos||[]).forEach(video=>{
-    const section=document.createElement("div");section.className="ai-video";
-    const title=document.createElement("div");title.className="analysis-item-title";title.textContent=video.filename;section.append(title);
-    if(data.mode==="local" || video.mode==="local") {
-      const mode=document.createElement("div");mode.className="analysis-meta";mode.textContent="Локальный анализ · без отправки в интернет";section.append(mode);
-    }
-    if(video.error) {
-      const error=document.createElement("p");error.className="analysis-meta";error.textContent=video.error;section.append(error);root.append(section);return;
-    }
-    const summary=document.createElement("p");summary.className="ai-summary";summary.textContent=video.summary||"Описание не добавлено.";section.append(summary);
-    if(video.mood) {
-      const mood=document.createElement("div");mood.className="analysis-meta";mood.textContent="Атмосфера: "+video.mood;section.append(mood);
-    }
-    (video.scenes||[]).forEach(scene=>{
-      const row=document.createElement("div");row.className="ai-scene";
-      const time=document.createElement("div");time.className="ai-time";time.textContent=formatTime(scene.startTime)+" — "+formatTime(scene.endTime);
-      const body=document.createElement("div");
-      const description=document.createElement("p");description.textContent=scene.description||"";
-      body.append(description);
-      if(scene.editingSuggestion) {
-        const suggestion=document.createElement("small");suggestion.textContent="Для монтажа: "+scene.editingSuggestion;body.append(suggestion);
-      }
-      const tag=document.createElement("span");tag.className="ai-tag "+(scene.visualQuality==="good"?"good":scene.visualQuality==="weak"?"weak":"");
-      tag.textContent=scene.keep===false?"Можно пропустить":scene.visualQuality==="good"?"Удачный момент":"Можно использовать";
-      body.append(tag);row.append(time,body);section.append(row);
-    });
-    if(video.recommendedUse) {
-      const note=document.createElement("p");note.className="analysis-meta";note.textContent="Как использовать: "+video.recommendedUse;section.append(note);
-    }
-    if(video.editingNotes&&video.editingNotes.length) {
-      const notes=document.createElement("ul");notes.style.cssText="margin:9px 0 0 17px;color:var(--muted);font-size:11px;line-height:1.7";
-      video.editingNotes.forEach(value=>{const li=document.createElement("li");li.textContent=value;notes.append(li);});section.append(notes);
-    }
-    root.append(section);
-  });
-}
-function renderDraft(data) {
-  const panel=document.getElementById("draft-panel");
-  const root=document.getElementById("draft-content");
-  panel.style.display="block";root.innerHTML="";
-  document.getElementById("draft-duration").textContent=formatTime(data.totalDuration)+" · до 02:00";
-  const intro=document.createElement("p");intro.className="ai-summary";
-  intro.textContent="Подобрано фрагментов: "+(data.clips||[]).length+". Это план монтажа — исходные файлы пока не склеены.";
-  root.append(intro);
-  (data.clips||[]).forEach(clip=>{
-    const row=document.createElement("div");row.className="ai-scene";
-    const time=document.createElement("div");time.className="ai-time";
-    time.textContent=String(clip.order).padStart(2,"0")+" · "+formatTime(clip.startTime)+"–"+formatTime(clip.endTime);
-    const body=document.createElement("div");
-    const name=document.createElement("p");name.textContent=clip.filename;body.append(name);
-    const meta=document.createElement("small");meta.textContent="В ролике: "+formatTime(clip.duration)+" · исходный фрагмент";body.append(meta);
-    row.append(time,body);root.append(row);
-  });
-  (data.notes||[]).forEach(note=>{
-    const line=document.createElement("div");line.className="analysis-meta";line.textContent="• "+note;root.append(line);
-  });
-}
-async function loadDraft() {
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/draft");
-    if(response.ok)renderDraft(await response.json());
-  } catch(error) { console.warn("Не удалось загрузить черновик",error); }
-}
-async function createDraft() {
-  const button=document.getElementById("draft-button");
-  button.disabled=true;button.textContent="Собираем план…";
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/draft",{method:"POST"});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error||"Не удалось собрать черновик");
-    renderDraft(data);showNotice("Черновой план ролика готов. Проверьте выбранные фрагменты.");
-    document.getElementById("draft-panel").scrollIntoView({behavior:"smooth",block:"start"});
-  } catch(error) { showNotice(error.message,true); }
-  finally {button.disabled=false;button.textContent="Собрать черновик ролика";}
-}
-async function analyzeScenesWithAI() {
-  const button=document.getElementById("ai-analyze-button");
-  button.disabled=true;button.textContent="Ищем смены сцен…";
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/ai-scenes",{method:"POST"});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error||"Не удалось выполнить ИИ-анализ");
-    renderAIScenes(data);showNotice("Готово! Локальный анализ сцен завершён.");
-  } catch(error) { showNotice(error.message,true); }
-  finally {button.disabled=false;button.textContent="Найти смены сцен";}
-}
-async function analyzeMaterials() {
-  const button=document.getElementById("analyze-button");
-  button.disabled=true;button.textContent="Анализируем…";
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/analyze",{method:"POST"});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error||"Не удалось выполнить анализ");
-    renderAnalysis(data);showNotice("Готово! Материалы проверены, кадры из видео подготовлены.");
-  } catch(error) { showNotice(error.message,true); }
-  finally {button.disabled=false;button.textContent="Анализировать материалы";}
-}
-async function uploadFiles() {
-  if(!selectedFiles.length)return;
-  const button=document.getElementById("upload-button");
-  const form=new FormData();
-  selectedFiles.forEach(file=>form.append("files",file));
-  button.disabled=true;button.textContent="Загрузка…";
-  try {
-    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/upload",{method:"POST",body:form});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error||"Ошибка загрузки");
-    selectedFiles=[];input.value="";
-    document.getElementById("selected").textContent="Файлы успешно загружены.";
-    await loadProject();showNotice("Материалы добавлены в проект.");
-  } catch(error) {showNotice(error.message,true);}
-  finally {button.disabled=!selectedFiles.length;button.textContent="Загрузить материалы";}
-}
+function formatSize(bytes){return bytes<1024*1024?(bytes/1024).toFixed(0)+" КБ":(bytes/1024/1024).toFixed(1)+" МБ";}
+function formatTime(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
+function notice(message,error=false){$("notice").textContent=message;$("notice").className=error?"notice error":"notice";$("notice").style.display="block";$("notice").scrollIntoView({behavior:"smooth",block:"nearest"});}
+function setStep(step){document.querySelectorAll(".step").forEach(node=>{const n=Number(node.dataset.step);node.classList.toggle("active",n===step);node.classList.toggle("done",n<step);node.querySelector(".step-number").textContent=n<step?"✓":String(n);});}
+function showProgress(title,message,percent=0){$("progress-card").style.display="block";$("progress-title").textContent=title;$("progress-message").textContent=message;$("progress-percent").textContent=percent+"%";$("progress-fill").style.width=percent+"%";}
+function hideProgress(){$("progress-card").style.display="none";}
+function fileKind(name){const ext=name.split(".").pop().toLowerCase();if(["mp4","mov","mkv","avi","webm","m4v","mpeg","mpg"].includes(ext))return["Видео","▶"];if(["mp3","wav","m4a","aac","ogg","flac","opus"].includes(ext))return["Аудио","♫"];if(["jpg","jpeg","png","webp","gif","bmp","tiff"].includes(ext))return["Фото","▧"];return["Файл","▤"];}
+function renderSelected(){const root=$("selected-files");root.innerHTML="";selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("upload-button").disabled=!selectedFiles.length;$("prepare-button").disabled=projectFiles.length===0;}
+function renderAllFiles(){const root=$("all-files");root.innerHTML="";if(!projectFiles.length){root.innerHTML='<div class="empty">Пока нет загруженных материалов.</div>';return;}projectFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("file-count").textContent=projectFiles.length+" "+(projectFiles.length===1?"файл":projectFiles.length<5?"файла":"файлов");$("prepare-button").disabled=!projectFiles.some(f=>fileKind(f.name)[0]==="Видео");}
+async function loadProject(){try{const response=await fetch(api);const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось открыть проект");$("project-name").textContent=data.name;document.title=data.name+" — Создание видео";projectFiles=data.files||[];renderAllFiles();await restoreProgress();}catch(error){notice(error.message,true);}}
+async function restoreProgress(){const [draftResponse,renderResponse]=await Promise.all([fetch(api+"/draft"),fetch(api+"/render-status")]);if(draftResponse.ok){currentDraft=await draftResponse.json();renderDraft(currentDraft);setStep(3);$("review-card").style.display="block";}if(renderResponse.ok){const status=await renderResponse.json();if(status.status==="completed"){showResult(status);return;}if(status.status==="processing"){setStep(3);showProgress("Собираем ваше видео",status.message||"Подготавливаем фрагменты…",status.progress||0);watchRender();}}}
+$("file-input").addEventListener("change",event=>{selectedFiles=Array.from(event.target.files||[]);renderSelected();});
+$("dropzone").addEventListener("dragover",event=>{event.preventDefault();$("dropzone").classList.add("drag");});
+$("dropzone").addEventListener("dragleave",()=>$("dropzone").classList.remove("drag"));
+$("dropzone").addEventListener("drop",event=>{event.preventDefault();$("dropzone").classList.remove("drag");selectedFiles=Array.from(event.dataTransfer.files||[]);renderSelected();});
+$("upload-button").addEventListener("click",uploadFiles);
+$("prepare-button").addEventListener("click",prepareProject);
+$("render-button").addEventListener("click",startRender);
+$("back-review-button").addEventListener("click",()=>{$("review-card").scrollIntoView({behavior:"smooth"});});
+async function uploadFiles(){if(!selectedFiles.length)return;const button=$("upload-button");button.disabled=true;button.textContent="Загружаем…";const form=new FormData();selectedFiles.forEach(file=>form.append("files",file));try{const response=await fetch(api+"/upload",{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось загрузить файлы");selectedFiles=[];$("file-input").value="";$("selected-files").innerHTML="";await loadProject();notice("Материалы добавлены. Теперь можно подготовить ролик.");}catch(error){notice(error.message,true);}finally{button.textContent="Добавить материалы";button.disabled=!selectedFiles.length;}}
+async function postStep(path,title,message,percent){showProgress(title,message,percent);const response=await fetch(api+path,{method:"POST"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось выполнить подготовку");return data;}
+async function prepareProject(){const button=$("prepare-button");button.disabled=true;setStep(2);$("review-card").style.display="none";$("result-card").style.display="none";try{showProgress("Шаг 1 из 3 · Проверяем материалы","Проверяем файлы и подготавливаем кадры для монтажа…",8);await postStep("/analyze","Шаг 1 из 3 · Проверяем материалы","Подготавливаем ваши файлы…",22);showProgress("Шаг 2 из 3 · Находим удачные моменты","Разделяем видео на отдельные фрагменты…",48);await postStep("/ai-scenes","Шаг 2 из 3 · Находим удачные моменты","Ищем смены сцен…",68);showProgress("Шаг 3 из 3 · Составляем план","Выбираем фрагменты и собираем последовательность…",84);const draft=await postStep("/draft","Шаг 3 из 3 · Составляем план","Почти готово…",94);currentDraft=draft;renderDraft(draft);hideProgress();setStep(3);$("review-card").style.display="block";$("review-card").scrollIntoView({behavior:"smooth",block:"start"});notice("Черновик готов. Посмотрите выбранные фрагменты, затем нажмите «Создать видео».");}catch(error){hideProgress();setStep(1);notice(error.message,true);}finally{button.disabled=!projectFiles.some(f=>fileKind(f.name)[0]==="Видео");}}
+function renderDraft(data){const clips=data.clips||[];$("clip-count").textContent=clips.length+" фрагментов";$("draft-time").textContent=formatTime(data.totalDuration);const root=$("clip-list");root.innerHTML="";clips.forEach((clip,index)=>{const row=document.createElement("div");row.className="clip";row.style.animationDelay=Math.min(index*35,350)+"ms";if(clip.previewUrl){const img=document.createElement("img");img.src=clip.previewUrl;img.alt="Кадр из видео";img.loading="lazy";row.append(img);}else{const placeholder=document.createElement("div");placeholder.className="clip-placeholder";placeholder.textContent="▶";row.append(placeholder);}const info=document.createElement("div");const name=document.createElement("div");name.className="clip-name";name.textContent=clip.filename;const time=document.createElement("div");time.className="clip-time";time.textContent=formatTime(clip.startTime)+" — "+formatTime(clip.endTime);info.append(name,time);const duration=document.createElement("div");duration.className="clip-duration";duration.textContent=formatTime(clip.duration);row.append(info,duration);root.append(row);});}
+async function startRender(){if(!currentDraft)return;const button=$("render-button");button.disabled=true;button.textContent="Начинаем сборку…";setStep(3);$("result-card").style.display="none";showProgress("Собираем ваше видео","Подготавливаем фрагменты и соединяем их…",2);try{const response=await fetch(api+"/render",{method:"POST"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось начать сборку");watchRender();}catch(error){hideProgress();notice(error.message,true);button.disabled=false;button.textContent="Создать видео";}}
+async function watchRender(){if(polling)return;polling=true;try{while(true){const response=await fetch(api+"/render-status");if(!response.ok)throw new Error("Не удалось получить состояние сборки");const status=await response.json();showProgress(status.status==="completed"?"Видео готово":"Собираем ваше видео",status.message||"Обрабатываем фрагменты…",status.progress||0);if(status.status==="completed"){showResult(status);break;}if(status.status==="error")throw new Error(status.message||"Не удалось собрать видео");await new Promise(resolve=>setTimeout(resolve,1000));}}catch(error){hideProgress();notice(error.message,true);$("render-button").disabled=false;$("render-button").textContent="Повторить сборку";}finally{polling=false;}}
+function showResult(status){hideProgress();setStep(4);$("result-card").style.display="block";const url=api+"/rendered?version="+encodeURIComponent(status.completedAt||Date.now());$("result-video").src=url;$("download-button").href=url;$("download-button").setAttribute("download",status.filename||"video.mp4");$("result-meta").textContent="Готово · "+formatSize(status.size||0)+" · "+formatTime(status.duration||0);$("result-card").scrollIntoView({behavior:"smooth",block:"start"});}
 loadProject();
 </script>
 </body>
