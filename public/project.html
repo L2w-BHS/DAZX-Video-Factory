@@ -49,7 +49,7 @@
     .asset-sub{font-size:10px;color:var(--muted);margin-top:5px}
     .asset-actions{display:flex;justify-content:flex-end;padding:0 10px 10px}
     .asset-delete{background:transparent;border:1px solid #563b43;color:#e9a1b7;border-radius:6px;padding:6px 9px;font-size:10px}
-    .asset-delete:hover{border-color:var(--red);color:var(--red)}
+    .asset-delete:hover{border-color:var(--red);color:var(--red)}.asset-download{background:transparent;border:1px solid #484848;color:#ddd;border-radius:6px;padding:6px 9px;font-size:10px;text-decoration:none}.asset-download:hover{border-color:var(--pink);color:var(--pink)}
     @media(max-width:520px){.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.asset-preview{height:105px}}
     .file-row{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#1d1d1d;min-width:0}
     .file-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--pink-soft);color:var(--pink);flex:none}
@@ -213,11 +213,12 @@ function renderAllFiles(){
     else{const icon=document.createElement("span");icon.className="asset-placeholder";icon.textContent=fileKind(file.name)[1];preview.append(icon);}
     const meta=document.createElement("div");meta.className="asset-meta";
     const title=document.createElement("div");title.className="asset-title";title.textContent=file.name;
-    const sub=document.createElement("div");sub.className="asset-sub";sub.textContent=kind+" · "+formatSize(file.size)+(file.modifiedAt?" · "+new Date(file.modifiedAt).toLocaleDateString("ru-RU"):"");
+    const sub=document.createElement("div");sub.className="asset-sub";const details=[];if(Number(file.duration)>0)details.push(formatTime(file.duration));if(file.width&&file.height)details.push(file.width+"×"+file.height);if(file.fps)details.push(file.fps+" FPS");if(file.frameCount)details.push(file.frameCount+" кадров");const state=file.analysisStatus==="ready"?"Проверен":file.analysisStatus==="error"?"Ошибка анализа":"Не проверен";sub.textContent=[kind,formatSize(file.size),...details,state].join(" · ")+(file.modifiedAt?" · "+new Date(file.modifiedAt).toLocaleDateString("ru-RU"):"");
     meta.append(title,sub);
-    const actions=document.createElement("div");actions.className="asset-actions";
+    const actions=document.createElement("div");actions.className="asset-actions";actions.style.justifyContent="space-between";
+    const download=document.createElement("a");download.className="asset-download";download.href=url;download.download=file.name;download.textContent="Скачать";
     const remove=document.createElement("button");remove.className="asset-delete";remove.textContent="Удалить";remove.addEventListener("click",()=>deleteAsset(file));
-    actions.append(remove);card.append(preview,meta,actions);root.append(card);
+    actions.append(download,remove);card.append(preview,meta,actions);root.append(card);
   });
 }
 async function deleteAsset(file){
