@@ -44,7 +44,7 @@ if not exist "node_modules" (
 )
 
 echo Opening the video studio...
-start "" cmd /c "timeout /t 3 /nobreak >nul && start http://localhost:3001"
+start "" cmd /c "timeout /t 3 /nobreak >nul && start http://127.0.0.1:3001"
 echo.
 echo Keep this window open while you use the app.
 echo To stop the app, press Ctrl+C in this window.
