@@ -353,6 +353,11 @@ app.get("/api/projects/:id/files/:filename", (req, res) => {
     }
 });
 
+app.get("/editor/:id", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).send("Некорректный ID проекта");
+    res.sendFile(path.join(__dirname, "public", "editor.html"));
+});
+
 app.get("/project/:id", (req, res) => {
     if (!safeId(req.params.id)) {
         return res.status(400).send("Некорректный ID проекта");
