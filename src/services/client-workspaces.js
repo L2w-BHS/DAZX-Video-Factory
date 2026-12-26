@@ -150,6 +150,23 @@ function getClientFolder(storageDir, clientId, section) {
     return target;
 }
 
+function getOrCreateDefaultWorkspace(storageDir) {
+    const marker = path.join(storageDir, "workspace.json");
+    const saved = readJson(marker, null);
+    if (saved && isValidClientId(saved.id)) {
+        const existing = getClient(storageDir, saved.id);
+        if (existing) return existing;
+    }
+    const existing = listClients(storageDir);
+    if (existing.length) {
+        writeJson(marker, { id: existing[0].id, createdAt: new Date().toISOString() });
+        return existing[0];
+    }
+    const workspace = createClient(storageDir, { name: "Моё рабочее пространство" });
+    writeJson(marker, { id: workspace.id, createdAt: new Date().toISOString() });
+    return workspace;
+}
+
 function createStyle(storageDir, clientId, input = {}) {
     const folder = getClientFolder(storageDir, clientId, "styles");
     const name = String(input.name || "").trim();
@@ -277,6 +294,7 @@ module.exports = {
     clientPath,
     getClient,
     listClients,
+    getOrCreateDefaultWorkspace,
     createClient,
     getClientFolder,
     createStyle,
