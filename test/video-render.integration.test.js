@@ -15,6 +15,12 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
 
     const sourcePath = path.join(filesDir, "sample.mp4");
     const imagePath = path.join(filesDir, "still.png");
+    const musicPath = path.join(filesDir, "music.wav");
+    execFileSync("ffmpeg", [
+        "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+        "-t", "8", "-y", musicPath
+    ]);
     execFileSync("ffmpeg", [
         "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "color=c=red:s=320x240:d=1",
@@ -29,6 +35,7 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
     ]);
 
     fs.writeFileSync(path.join(analysisDir, "draft.json"), JSON.stringify({
+        musicFilename: "music.wav",
         clips: [
             { filename: "sample.mp4", startTime: 1, endTime: 3, duration: 2 },
             { filename: "still.png", startTime: 0, endTime: 2, duration: 2, isImage: true },
@@ -51,6 +58,11 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
         ], { encoding: "utf8" }));
         assert.ok(Number(probe.format.duration) >= 5.5);
         assert.ok(Number(probe.format.duration) <= 6.5);
+        const audioProbe = JSON.parse(execFileSync("ffprobe", [
+            "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name",
+            "-of", "json", outputPath
+        ], { encoding: "utf8" }));
+        assert.equal(audioProbe.streams[0].codec_name, "aac");
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
