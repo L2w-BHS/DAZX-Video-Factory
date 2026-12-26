@@ -14,6 +14,12 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
     fs.mkdirSync(analysisDir, { recursive: true });
 
     const sourcePath = path.join(filesDir, "sample.mp4");
+    const imagePath = path.join(filesDir, "still.png");
+    execFileSync("ffmpeg", [
+        "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "color=c=red:s=320x240:d=1",
+        "-frames:v", "1", "-y", imagePath
+    ]);
     execFileSync("ffmpeg", [
         "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
@@ -24,8 +30,9 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
 
     fs.writeFileSync(path.join(analysisDir, "draft.json"), JSON.stringify({
         clips: [
-            { filename: "sample.mp4", startTime: 1, endTime: 4, duration: 3 },
-            { filename: "sample.mp4", startTime: 4, endTime: 7, duration: 3 }
+            { filename: "sample.mp4", startTime: 1, endTime: 3, duration: 2 },
+            { filename: "still.png", startTime: 0, endTime: 2, duration: 2, isImage: true },
+            { filename: "sample.mp4", startTime: 4, endTime: 6, duration: 2 }
         ]
     }));
 
