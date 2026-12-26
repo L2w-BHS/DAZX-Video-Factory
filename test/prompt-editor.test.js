@@ -6,18 +6,20 @@ test("editor settings have safe defaults", () => {
     const settings = normalizeSettings({});
     assert.equal(settings.captions.enabled, false);
     assert.equal(settings.captions.fontSize, 38);
+    assert.equal(settings.captions.fontFamily, "Arial");
     assert.equal(settings.effects.contrast, 1);
     assert.equal(settings.audio.musicVolume, 0.16);
 });
 
 test("editor settings clamp model output to supported ranges", () => {
     const settings = normalizeSettings({
-        captions: { enabled: true, text: "Hello", fontSize: 500, color: "red", position: "outside", outlineWidth: -10 },
+        captions: { enabled: true, text: "Hello", fontSize: 500, fontFamily: "Comic Sans", color: "red", position: "outside", outlineWidth: -10 },
         effects: { brightness: 9, contrast: 0.1, saturation: 8, blur: 40, vignette: -1, warmth: 7 },
         audio: { originalVolume: 10, musicVolume: -2, fadeOut: true }
     });
     assert.equal(settings.captions.enabled, true);
     assert.equal(settings.captions.fontSize, 88);
+    assert.equal(settings.captions.fontFamily, "Arial");
     assert.equal(settings.captions.color, "#FFFFFF");
     assert.equal(settings.captions.position, "bottom");
     assert.equal(settings.captions.outlineWidth, 0);
