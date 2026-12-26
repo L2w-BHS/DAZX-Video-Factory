@@ -28,6 +28,11 @@ function buildDraft(projectPath, projectId) {
     }
 
     const source = JSON.parse(fs.readFileSync(scenesPath, "utf8"));
+    const indexPath = path.join(projectPath, "files-index.json");
+    let fileIndex = {};
+    if (fs.existsSync(indexPath)) {
+        try { fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
+    }
     const candidates = [];
 
     for (const video of source.videos || []) {
@@ -46,6 +51,7 @@ function buildDraft(projectPath, projectId) {
                 const startTime = clamp(offset, sourceStart, sourceEnd - duration);
                 candidates.push({
                     filename: video.filename,
+                    displayName: fileIndex[video.filename] || video.filename,
                     startTime: Number(startTime.toFixed(2)),
                     endTime: Number((startTime + duration).toFixed(2)),
                     duration: Number(duration.toFixed(2)),
