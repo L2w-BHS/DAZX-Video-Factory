@@ -18,8 +18,15 @@ const app = express();
 app.use((req, res, next) => {
     const origin = req.headers.origin;
     const localOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
-    if (origin && !localOrigin.test(origin)) {
-        return res.status(403).json({ error: "Запрос отклонён: приложение доступно только с этого компьютера." });
+    const allowedOrigins = String(process.env.ALLOWED_ORIGINS || "")
+        .split(",")
+        .map(value => value.trim())
+        .filter(Boolean);
+
+    if (origin && !localOrigin.test(origin) && !allowedOrigins.includes(origin)) {
+        return res.status(403).json({
+            error: "Адрес сайта не добавлен в список разрешённых. Настройте ALLOWED_ORIGINS на сервере."
+        });
     }
     next();
 });
