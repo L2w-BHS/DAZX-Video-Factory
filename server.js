@@ -473,13 +473,17 @@ app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
             }
             const base = (draft.clips || []).find(item => item.filename === filename);
             if (!base) return res.status(400).json({ error: "Нельзя добавить в таймлайн неизвестный исходный файл." });
-            if (!raw.isImage && (startTime < Number(base.startTime) - 0.01 || endTime > Number(base.endTime) + 0.01)) {
+            const sourceStartTime = Number(base.sourceStartTime ?? base.startTime);
+            const sourceEndTime = Number(base.sourceEndTime ?? base.endTime);
+            if (!raw.isImage && (startTime < sourceStartTime - 0.01 || endTime > sourceEndTime + 0.01)) {
                 return res.status(400).json({ error: "Обрезка должна оставаться внутри исходного выбранного фрагмента." });
             }
             next.push({
                 ...base,
                 ...raw,
                 filename,
+                sourceStartTime,
+                sourceEndTime,
                 startTime: Number(startTime.toFixed(3)),
                 endTime: Number(endTime.toFixed(3)),
                 duration: Number((endTime - startTime).toFixed(3)),
@@ -489,6 +493,14 @@ app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
         const totalDuration = next.reduce((sum, clip) => sum + clip.duration, 0);
         if (totalDuration > 120) return res.status(400).json({ error: "Общая длительность не должна превышать 2 минуты." });
         draft.clips = next;
+        draft.subtitlesEnabled = req.body.subtitlesEnabled !== false;
+        if (typeof req.body.musicFilename === "string") {
+            const musicFilename = req.body.musicFilename.trim();
+            if (musicFilename && (path.basename(musicFilename) !== musicFilename || getMediaType(musicFilename) !== "audio" || !fs.existsSync(path.join(filesDir, musicFilename)))) {
+                return res.status(400).json({ error: "Выбранный аудиофайл не найден или не поддерживается." });
+            }
+            draft.musicFilename = musicFilename || null;
+        }
         draft.totalDuration = Number(totalDuration.toFixed(2));
         fs.writeFileSync(draftPath, JSON.stringify(draft, null, 2), "utf8");
         res.json({ success: true, draft });
