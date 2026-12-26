@@ -105,7 +105,7 @@ async function transcribeProject(projectPath, projectId, options = {}) {
     const tempRoot = path.join(projectPath, "analysis", "transcription-temp");
     fs.mkdirSync(path.dirname(tempRoot), { recursive: true });
     let completed = 0;
-    for (const entry of sources) {
+    for (const entry of audioSources) {
         const sourcePath = path.join(filesDir, entry.name);
         const sourceTemp = path.join(tempRoot, path.parse(entry.name).name.replace(/[^a-z0-9_-]/gi, "_") + "-" + completed);
         try {
