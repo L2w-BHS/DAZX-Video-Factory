@@ -139,7 +139,7 @@
       <div class="ai-summary" id="ai-summary">Подготовка черновика</div>
       <div class="music-option"><label for="music-select">Фоновая музыка · необязательно</label><select id="music-select"><option value="">Не добавлять музыку</option></select><p class="helper">Если вы добавили аудиофайл, его можно использовать как тихий фон. Звук исходных видео останется слышен.</p></div>
       <div class="clip-list" id="clip-list"></div>
-      <div class="actions"><button class="button full" id="render-button">Создать видео</button></div>
+      <div class="actions"><a class="button secondary" id="open-editor" href="#">Открыть редактор ↗</a><button class="button full" id="render-button">Создать видео</button></div>
       <p class="helper">Приложение соединит видео и фотографии, сохранит исходный звук и при желании добавит тихую фоновую музыку.</p>
     </section>
 
@@ -166,6 +166,7 @@ let currentDraft=null;
 let polling=false;
 const $=id=>document.getElementById(id);
 const api="/api/projects/"+encodeURIComponent(projectId);
+$("open-editor").href="/editor/"+encodeURIComponent(projectId);
 
 function formatSize(bytes){return bytes<1024*1024?(bytes/1024).toFixed(0)+" КБ":(bytes/1024/1024).toFixed(1)+" МБ";}
 function formatTime(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
