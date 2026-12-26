@@ -78,13 +78,13 @@ function getClient(storageDir, clientId) {
             projects: files(projectsDir).length
         },
         materials: files(materialsDir).map(name => ({
-            name: name.replace(/^\\d+-[a-f0-9-]{36}-/i, ""),
+            name: name.replace(/^\d+-[a-f0-9-]{36}-/i, ""),
             storedName: name,
             size: fs.statSync(path.join(materialsDir, name)).size,
             type: MEDIA_EXTENSIONS.has(path.extname(name).toLowerCase()) ? "media" : "other"
         })),
         training: files(trainingDir).map(name => ({
-            name: name.replace(/^\\d+-[a-f0-9-]{36}-/i, ""),
+            name: name.replace(/^\d+-[a-f0-9-]{36}-/i, ""),
             storedName: name,
             size: fs.statSync(path.join(trainingDir, name)).size,
             type: VISUAL_EXTENSIONS.has(path.extname(name).toLowerCase()) ? "visual" : "other"
