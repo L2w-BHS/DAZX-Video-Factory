@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProject } = require("./src/services/media-analysis");
-const { analyzeProjectScenes } = require("./src/services/ai-scene-analysis");
+const { analyzeProjectLocally } = require("./src/services/local-scene-analysis");
 
 const app = express();
 
@@ -125,7 +125,7 @@ app.get("/api/status", async (req, res) => {
         ffmpeg: ffmpeg.installed ? "online" : "not_installed",
         ffmpeg_version: ffmpeg.version,
         yandex: "not_connected",
-        ai: process.env.OPENAI_API_KEY ? "configured" : "not_connected",
+        ai: process.env.OPENAI_API_KEY ? "configured" : "local_ready",
         telegram: "not_connected"
     });
 });
@@ -321,7 +321,7 @@ app.post("/api/projects/:id/ai-scenes", async (req, res) => {
         if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
         const projectPath = path.join(PROJECTS_DIR, req.params.id);
         if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
-        const result = await analyzeProjectScenes(projectPath, req.params.id);
+        const result = await analyzeProjectLocally(projectPath, req.params.id);
         res.json(result);
     } catch (error) {
         console.error("Ошибка ИИ-анализа сцен:", error);
