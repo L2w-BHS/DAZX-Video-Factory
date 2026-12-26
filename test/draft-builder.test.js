@@ -101,7 +101,7 @@ test("reports a clear error when scene analysis is missing", t => {
 });
 
 
-test("does not select scenes Gemini marked as unsuitable", t => {
+test("does not select scenes the vision model marked as unsuitable", t => {
     const projectPath = makeProject(t, [{
         filename: "moments.mp4",
         scenes: [
