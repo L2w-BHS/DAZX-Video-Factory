@@ -20,7 +20,8 @@ function scoreScene(scene) {
 }
 
 function buildDraft(projectPath, projectId) {
-    const scenesPath = path.join(projectPath, "analysis", "ai-scenes.json");
+    const analysisDir = path.join(projectPath, "analysis");
+    const scenesPath = path.join(analysisDir, "ai-scenes.json");
     if (!fs.existsSync(scenesPath)) {
         const error = new Error("Сначала выполните поиск смен сцен.");
         error.statusCode = 400;
