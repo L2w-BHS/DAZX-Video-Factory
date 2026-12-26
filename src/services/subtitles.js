@@ -83,10 +83,17 @@ async function transcribeProject(projectPath, projectId, options = {}) {
         try { fileIndex = JSON.parse(fs.readFileSync(indexPath, "utf8")); } catch (_) {}
     }
     const entries = fs.readdirSync(filesDir, { withFileTypes: true }).filter(item => item.isFile());
-    const sources = entries.filter(entry => {
+    let sources = entries.filter(entry => {
         const ext = path.extname(entry.name).toLowerCase();
         return [".mp4",".mov",".mkv",".avi",".webm",".m4v",".mpeg",".mpg",".mp3",".wav",".m4a",".aac",".ogg",".flac",".opus"].includes(ext);
     });
+    const selectionPath = path.join(projectPath, "media-selection.json");
+    if (fs.existsSync(selectionPath)) {
+        try {
+            const selected = new Set(JSON.parse(fs.readFileSync(selectionPath, "utf8")));
+            sources = sources.filter(entry => selected.has(entry.name));
+        } catch (_) {}
+    }
     if (!sources.length) {
         const error = new Error("В проекте нет видео или аудио со звуковой дорожкой.");
         error.statusCode = 400;
