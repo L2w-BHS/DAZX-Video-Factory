@@ -119,7 +119,7 @@
         <button class="button" id="upload-button" disabled>Добавить выбранные файлы</button>
         <button class="button secondary" id="prepare-button" disabled>Подготовить ролик</button>
       </div>
-      <p class="helper">После загрузки подготовка начнётся автоматически. Всё обрабатывается на этом компьютере — видео не отправляются в сторонние сервисы. Фотографии попадут в ролик как короткие кадры. Отдельные аудиофайлы пока сохраняются в проекте, но не используются как музыка.</p>
+      <p class="helper">После загрузки подготовка начнётся автоматически. Для распознавания содержимого выбранные кадры отправляются в Google Gemini. Целые исходные видео в Gemini не загружаются. Фотографии попадут в ролик как короткие кадры. Отдельные аудиофайлы пока сохраняются в проекте, но не используются как музыка.</p>
     </section>
 
     <section class="card progress-card" id="progress-card">
@@ -128,13 +128,13 @@
       <p class="progress-message" id="progress-message">Это может занять несколько минут — не закрывайте страницу.</p>
       <div class="workflow-list" id="workflow-list" aria-live="polite">
         <div class="workflow-item" data-work="1"><span class="workflow-icon">1</span><div><div class="workflow-name">Проверяем материалы</div><div class="workflow-description">Смотрим, какие файлы вы добавили, и подготавливаем их.</div></div><span class="workflow-state">Ожидает</span></div>
-        <div class="workflow-item" data-work="2"><span class="workflow-icon">2</span><div><div class="workflow-name">Находим подходящие моменты</div><div class="workflow-description">Размечаем видео и подготавливаем фотографии.</div></div><span class="workflow-state">Ожидает</span></div>
+        <div class="workflow-item" data-work="2"><span class="workflow-icon">2</span><div><div class="workflow-name">Находим подходящие моменты</div><div class="workflow-description">Находим сцены и распознаём содержимое выбранных кадров.</div></div><span class="workflow-state">Ожидает</span></div>
         <div class="workflow-item" data-work="3"><span class="workflow-icon">3</span><div><div class="workflow-name">Составляем план ролика</div><div class="workflow-description">Собираем фрагменты в последовательность до двух минут.</div></div><span class="workflow-state">Ожидает</span></div>
       </div>
     </section>
 
     <section class="card" id="review-card" style="display:none">
-      <div class="card-head"><div><h2>2. Черновик готов</h2><p class="hint">Мы выбрали фрагменты из ваших материалов. Посмотрите, всё ли подходит. Можно убрать лишние фрагменты или поменять их порядок. Подбор пока основан на длительности и сменах изображения, а не на распознавании содержания.</p></div><span class="count" id="clip-count">0 фрагментов</span></div>
+      <div class="card-head"><div><h2>2. Черновик готов</h2><p class="hint">Мы выбрали фрагменты из ваших материалов. Посмотрите, всё ли подходит. Можно убрать лишние фрагменты или поменять их порядок. Gemini описывает содержимое выбранных кадров и помогает отсеять неподходящие моменты. Проверьте результат перед сборкой.</p></div><span class="count" id="clip-count">0 фрагментов</span></div>
       <div class="summary"><div><strong id="draft-time">00:00</strong><br><span>примерная длительность</span></div><span>До 2 минут</span></div>
       <div class="music-option"><label for="music-select">Фоновая музыка · необязательно</label><select id="music-select"><option value="">Не добавлять музыку</option></select><p class="helper">Если вы добавили аудиофайл, его можно использовать как тихий фон. Звук исходных видео останется слышен.</p></div>
       <div class="clip-list" id="clip-list"></div>
