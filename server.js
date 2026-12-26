@@ -9,6 +9,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProject } = require("./src/services/media-analysis");
+const { analyzeProjectScenes } = require("./src/services/ai-scene-analysis");
 
 const app = express();
 
@@ -313,6 +314,26 @@ app.post("/api/projects/:id/analyze", async (req, res) => {
         console.error("Ошибка анализа материалов:", error);
         res.status(error.statusCode || 500).json({ error: error.message || "Не удалось проанализировать материалы" });
     }
+});
+
+app.post("/api/projects/:id/ai-scenes", async (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const result = await analyzeProjectScenes(projectPath, req.params.id);
+        res.json(result);
+    } catch (error) {
+        console.error("Ошибка ИИ-анализа сцен:", error);
+        res.status(error.statusCode || 500).json({ error: error.message || "Не удалось выполнить ИИ-анализ" });
+    }
+});
+
+app.get("/api/projects/:id/ai-scenes", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const resultPath = path.join(PROJECTS_DIR, req.params.id, "analysis", "ai-scenes.json");
+    if (!fs.existsSync(resultPath)) return res.status(404).json({ error: "ИИ-анализ ещё не выполнен" });
+    res.sendFile(resultPath);
 });
 
 app.get("/api/projects/:id/analysis", (req, res) => {
