@@ -236,6 +236,8 @@ app.post(
         }
         req.files.forEach(file => { fileIndex[file.filename] = file.originalname; });
         fs.writeFileSync(indexPath, JSON.stringify(fileIndex, null, 2), "utf8");
+        // Новые исходники делают прежний анализ и черновик устаревшими.
+        fs.rmSync(path.join(projectPath, "analysis"), { recursive: true, force: true });
         res.status(201).json({
             success: true,
             files: req.files.map(file => ({
