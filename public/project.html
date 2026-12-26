@@ -46,7 +46,7 @@
     .details{display:flex;flex-direction:column;gap:15px}.detail{padding-bottom:14px;border-bottom:1px solid var(--border)}.detail:last-child{border:0;padding:0}
     .detail strong{display:block;font-size:12px;font-weight:550;margin-top:6px;overflow-wrap:anywhere}
     .status{display:inline-flex;align-items:center;gap:7px;color:var(--green);font-size:11px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
-    .analysis-panel{margin-top:16px}.analysis-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:16px}.analysis-tile{background:#202020;border:1px solid #303030;border-radius:7px;padding:12px}.analysis-tile strong{display:block;font-size:19px;margin-top:6px}.analysis-item{padding:14px 0;border-top:1px solid var(--border)}.analysis-item:first-child{border-top:0}.analysis-item-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.analysis-item-title{font-size:12px;font-weight:600;overflow-wrap:anywhere}.analysis-meta{color:var(--muted);font-size:10px;margin-top:6px;line-height:1.6}.frames{display:flex;gap:8px;overflow-x:auto;margin-top:11px}.frames img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#090909;border:1px solid var(--border)}.analysis-empty{color:var(--muted);font-size:11px;line-height:1.6}
+    .analysis-panel{margin-top:16px}.analysis-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:16px}.analysis-tile{background:#202020;border:1px solid #303030;border-radius:7px;padding:12px}.analysis-tile strong{display:block;font-size:19px;margin-top:6px}.analysis-item{padding:14px 0;border-top:1px solid var(--border)}.analysis-item:first-child{border-top:0}.analysis-item-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.analysis-item-title{font-size:12px;font-weight:600;overflow-wrap:anywhere}.analysis-meta{color:var(--muted);font-size:10px;margin-top:6px;line-height:1.6}.frames{display:flex;gap:8px;overflow-x:auto;margin-top:11px}.frames img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#090909;border:1px solid var(--border)}.analysis-empty{color:var(--muted);font-size:11px;line-height:1.6}.ai-panel{margin-top:16px}.ai-video{padding:16px 0;border-top:1px solid var(--border)}.ai-video:first-child{border-top:0}.ai-summary{font-size:12px;line-height:1.7;margin-top:8px}.ai-scene{display:grid;grid-template-columns:94px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid #303030}.ai-time{font-size:11px;color:var(--pink);font-variant-numeric:tabular-nums}.ai-scene p{font-size:11px;line-height:1.6;color:#ddd}.ai-scene small{display:block;color:var(--muted);font-size:10px;line-height:1.5;margin-top:5px}.ai-tag{display:inline-block;font-size:9px;color:var(--muted);border:1px solid #444;border-radius:20px;padding:3px 7px;margin-top:7px}.ai-tag.good{color:var(--green);border-color:#355343}.ai-tag.weak{color:#e4a0a0;border-color:#604040}
     @media(max-width:600px){.analysis-summary{grid-template-columns:repeat(2,1fr)}}
     @media(max-width:760px){.shell{padding:0 16px 40px}.grid{grid-template-columns:1fr}.heading{flex-direction:column}.stats{gap:8px}.stat{padding:13px}.value{font-size:18px}.file{align-items:flex-start;flex-direction:column}.file-actions{align-self:flex-end}}
   </style>
@@ -96,11 +96,17 @@
         <div class="selected" id="selected">Файлы не выбраны.</div>
         <button class="button" id="upload-button" style="width:100%;margin-top:14px" disabled onclick="uploadFiles()">Загрузить материалы</button>
         <button class="button secondary" id="analyze-button" style="width:100%;margin-top:9px" onclick="analyzeMaterials()">Анализировать материалы</button>
+        <button class="button secondary" id="ai-analyze-button" style="width:100%;margin-top:9px" onclick="analyzeScenesWithAI()">Найти интересные моменты</button>
+        <p class="muted" style="margin-top:8px;line-height:1.5">ИИ изучит несколько кадров каждого видео и подготовит заметки для монтажа.</p>
       </aside>
     </div>
     <section class="panel analysis-panel" id="analysis-panel" style="display:none">
       <div class="panel-head"><h2>Результаты анализа</h2><span class="muted" id="analysis-date"></span></div>
       <div id="analysis-content"></div>
+    </section>
+    <section class="panel ai-panel" id="ai-panel" style="display:none">
+      <div class="panel-head"><h2>Что происходит в видео</h2><span class="muted" id="ai-date"></span></div>
+      <div id="ai-content"></div>
     </section>
   </div>
 
@@ -151,6 +157,7 @@ async function loadProject() {
     document.getElementById("list-count").textContent=data.files.length+" файлов";
     renderFiles(data.files);
     loadAnalysis();
+    loadAIScenes();
   } catch(error) {
     document.getElementById("project-name").textContent="Не удалось открыть проект";
     document.getElementById("project-date").textContent="";
@@ -251,6 +258,68 @@ function renderAnalysis(data) {
     }
     root.append(row);
   });
+}
+function formatTime(seconds) {
+  const value=Math.max(0,Math.floor(Number(seconds)||0));
+  const minutes=Math.floor(value/60);
+  const rest=value%60;
+  return String(minutes).padStart(2,"0")+":"+String(rest).padStart(2,"0");
+}
+async function loadAIScenes() {
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/ai-scenes");
+    if(!response.ok)return;
+    renderAIScenes(await response.json());
+  } catch(error) { console.warn("Не удалось загрузить ИИ-анализ",error); }
+}
+function renderAIScenes(data) {
+  const panel=document.getElementById("ai-panel");
+  const root=document.getElementById("ai-content");
+  panel.style.display="block";root.innerHTML="";
+  document.getElementById("ai-date").textContent="Анализ от "+formatDate(data.analyzedAt);
+  (data.videos||[]).forEach(video=>{
+    const section=document.createElement("div");section.className="ai-video";
+    const title=document.createElement("div");title.className="analysis-item-title";title.textContent=video.filename;section.append(title);
+    if(video.error) {
+      const error=document.createElement("p");error.className="analysis-meta";error.textContent=video.error;section.append(error);root.append(section);return;
+    }
+    const summary=document.createElement("p");summary.className="ai-summary";summary.textContent=video.summary||"Описание не добавлено.";section.append(summary);
+    if(video.mood) {
+      const mood=document.createElement("div");mood.className="analysis-meta";mood.textContent="Атмосфера: "+video.mood;section.append(mood);
+    }
+    (video.scenes||[]).forEach(scene=>{
+      const row=document.createElement("div");row.className="ai-scene";
+      const time=document.createElement("div");time.className="ai-time";time.textContent=formatTime(scene.startTime)+" — "+formatTime(scene.endTime);
+      const body=document.createElement("div");
+      const description=document.createElement("p");description.textContent=scene.description||"";
+      body.append(description);
+      if(scene.editingSuggestion) {
+        const suggestion=document.createElement("small");suggestion.textContent="Для монтажа: "+scene.editingSuggestion;body.append(suggestion);
+      }
+      const tag=document.createElement("span");tag.className="ai-tag "+(scene.visualQuality==="good"?"good":scene.visualQuality==="weak"?"weak":"");
+      tag.textContent=scene.keep===false?"Можно пропустить":scene.visualQuality==="good"?"Удачный момент":"Можно использовать";
+      body.append(tag);row.append(time,body);section.append(row);
+    });
+    if(video.recommendedUse) {
+      const note=document.createElement("p");note.className="analysis-meta";note.textContent="Как использовать: "+video.recommendedUse;section.append(note);
+    }
+    if(video.editingNotes&&video.editingNotes.length) {
+      const notes=document.createElement("ul");notes.style.cssText="margin:9px 0 0 17px;color:var(--muted);font-size:11px;line-height:1.7";
+      video.editingNotes.forEach(value=>{const li=document.createElement("li");li.textContent=value;notes.append(li);});section.append(notes);
+    }
+    root.append(section);
+  });
+}
+async function analyzeScenesWithAI() {
+  const button=document.getElementById("ai-analyze-button");
+  button.disabled=true;button.textContent="ИИ изучает видео…";
+  try {
+    const response=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/ai-scenes",{method:"POST"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Не удалось выполнить ИИ-анализ");
+    renderAIScenes(data);showNotice("Готово! ИИ подготовил описание сцен и заметки для монтажа.");
+  } catch(error) { showNotice(error.message,true); }
+  finally {button.disabled=false;button.textContent="Найти интересные моменты";}
 }
 async function analyzeMaterials() {
   const button=document.getElementById("analyze-button");
