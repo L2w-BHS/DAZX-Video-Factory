@@ -3,3 +3,9 @@ node_modules/
 storage/
 logs/
 *.log
+
+# User uploads and local databases
+public/uploads/
+*.db
+*.db-shm
+*.db-wal
