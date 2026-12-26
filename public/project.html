@@ -39,6 +39,18 @@
     .dropzone strong{font-size:13px;font-weight:600}.dropzone span{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.6}
     .dropzone input{display:none}
     .file-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+    .asset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:11px;margin-top:16px}
+    .asset-card{min-width:0;background:#1d1d1d;border:1px solid #343434;border-radius:10px;overflow:hidden}
+    .asset-preview{height:130px;background:#111;display:grid;place-items:center;overflow:hidden}
+    .asset-preview img,.asset-preview video{width:100%;height:100%;object-fit:cover}
+    .asset-preview audio{width:calc(100% - 18px)}
+    .asset-preview .asset-placeholder{font-size:30px;color:var(--pink)}
+    .asset-meta{padding:10px 11px}.asset-title{font-size:11px;line-height:1.45;overflow-wrap:anywhere;min-height:32px}
+    .asset-sub{font-size:10px;color:var(--muted);margin-top:5px}
+    .asset-actions{display:flex;justify-content:flex-end;padding:0 10px 10px}
+    .asset-delete{background:transparent;border:1px solid #563b43;color:#e9a1b7;border-radius:6px;padding:6px 9px;font-size:10px}
+    .asset-delete:hover{border-color:var(--red);color:var(--red)}
+    @media(max-width:520px){.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.asset-preview{height:105px}}
     .file-row{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#1d1d1d;min-width:0}
     .file-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--pink-soft);color:var(--pink);flex:none}
     .file-info{min-width:0;flex:1}.file-name{font-size:11px;overflow-wrap:anywhere}.file-size{font-size:10px;color:var(--muted);margin-top:4px}
@@ -152,10 +164,14 @@
       <p class="helper" id="result-meta"></p>
     </section>
 
-    <details class="secondary-details">
-      <summary>Показать добавленные файлы</summary>
-      <div class="file-list" id="all-files"><div class="empty">Файлы появятся здесь после загрузки.</div></div>
-    </details>
+    <section class="card" id="assets-card">
+      <div class="card-head"><div><h2>Библиотека материалов</h2><p class="hint">Просматривайте исходники, проверяйте видео и звук, удаляйте ненужные файлы.</p></div><span class="count" id="asset-count">0 материалов</span></div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:9px">
+        <input id="asset-search" type="search" placeholder="Найти материал…" style="width:100%;padding:11px;background:#111;border:1px solid #383838;border-radius:7px;color:var(--text)">
+        <select id="asset-filter" style="padding:11px;background:#111;border:1px solid #383838;border-radius:7px;color:var(--text)"><option value="all">Все типы</option><option value="Видео">Видео</option><option value="Фото">Фото</option><option value="Аудио">Аудио</option></select>
+      </div>
+      <div class="asset-grid" id="all-files"><div class="empty">Материалы появятся после загрузки.</div></div>
+    </section>
   </main>
 
 <script>
@@ -178,7 +194,43 @@ function resetWorkflow(){document.querySelectorAll(".workflow-item").forEach((it
 function setWorkflowStage(number,state){const item=document.querySelector('.workflow-item[data-work="'+number+'"]');if(!item)return;item.className="workflow-item "+state;item.querySelector(".workflow-icon").textContent=state==="done"?"✓":state==="error"?"!":String(number);item.querySelector(".workflow-state").textContent=state==="done"?"Готово":state==="active"?"Выполняется":state==="error"?"Не удалось":"Ожидает";}
 function fileKind(name){const ext=name.split(".").pop().toLowerCase();if(["mp4","mov","mkv","avi","webm","m4v","mpeg","mpg"].includes(ext))return["Видео","▶"];if(["mp3","wav","m4a","aac","ogg","flac","opus"].includes(ext))return["Аудио","♫"];if(["jpg","jpeg","png","webp","gif","bmp","tiff","avif"].includes(ext))return["Фото","▧"];return["Файл","▤"];}
 function renderSelected(){const root=$("selected-files");root.innerHTML="";selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("upload-button").disabled=!selectedFiles.length;$("prepare-button").disabled=!projectFiles.some(file=>["Видео","Фото"].includes(fileKind(file.name)[0]));}
-function renderAllFiles(){const root=$("all-files");root.innerHTML="";if(!projectFiles.length){root.innerHTML='<div class="empty">Пока нет загруженных материалов.</div>';return;}projectFiles.forEach(file=>{const row=document.createElement("div");row.className="file-row";const icon=document.createElement("div");icon.className="file-icon";icon.textContent=fileKind(file.name)[1];const info=document.createElement("div");info.className="file-info";const name=document.createElement("div");name.className="file-name";name.textContent=file.name;const size=document.createElement("div");size.className="file-size";size.textContent=fileKind(file.name)[0]+" · "+formatSize(file.size);info.append(name,size);row.append(icon,info);root.append(row);});$("file-count").textContent=projectFiles.length+" "+(projectFiles.length===1?"файл":projectFiles.length<5?"файла":"файлов");$("prepare-button").disabled=!projectFiles.some(f=>["Видео","Фото"].includes(fileKind(f.name)[0]));}
+function renderAllFiles(){
+  const root=$("all-files");root.innerHTML="";
+  const query=($("asset-search")?.value||"").trim().toLowerCase();
+  const filter=$("asset-filter")?.value||"all";
+  const visible=projectFiles.filter(file=>(filter==="all"||fileKind(file.name)[0]===filter)&&(!query||file.name.toLowerCase().includes(query)));
+  $("asset-count").textContent=projectFiles.length+" материалов";
+  $("file-count").textContent=projectFiles.length+" файлов";
+  if(!projectFiles.length){root.innerHTML='<div class="empty">Пока нет загруженных материалов. Добавьте видео, фото или музыку выше.</div>';return;}
+  if(!visible.length){root.innerHTML='<div class="empty">По этому запросу ничего не найдено.</div>';return;}
+  visible.forEach(file=>{
+    const kind=fileKind(file.name)[0],url=file.url||api+"/files/"+encodeURIComponent(file.storedName||file.name);
+    const card=document.createElement("article");card.className="asset-card";
+    const preview=document.createElement("div");preview.className="asset-preview";
+    if(kind==="Фото"){const img=document.createElement("img");img.src=url;img.alt=file.name;img.loading="lazy";preview.append(img);}
+    else if(kind==="Видео"){const video=document.createElement("video");video.src=url;video.controls=true;video.muted=true;video.preload="metadata";video.playsInline=true;preview.append(video);}
+    else if(kind==="Аудио"){const audio=document.createElement("audio");audio.src=url;audio.controls=true;audio.preload="metadata";preview.append(audio);}
+    else{const icon=document.createElement("span");icon.className="asset-placeholder";icon.textContent=fileKind(file.name)[1];preview.append(icon);}
+    const meta=document.createElement("div");meta.className="asset-meta";
+    const title=document.createElement("div");title.className="asset-title";title.textContent=file.name;
+    const sub=document.createElement("div");sub.className="asset-sub";sub.textContent=kind+" · "+formatSize(file.size)+(file.modifiedAt?" · "+new Date(file.modifiedAt).toLocaleDateString("ru-RU"):"");
+    meta.append(title,sub);
+    const actions=document.createElement("div");actions.className="asset-actions";
+    const remove=document.createElement("button");remove.className="asset-delete";remove.textContent="Удалить";remove.addEventListener("click",()=>deleteAsset(file));
+    actions.append(remove);card.append(preview,meta,actions);root.append(card);
+  });
+}
+async function deleteAsset(file){
+  if(!window.confirm("Удалить «"+file.name+"» из проекта? Это действие нельзя отменить. После удаления потребуется повторить анализ материалов."))return;
+  try{
+    const response=await fetch(api+"/files/"+encodeURIComponent(file.storedName||file.name),{method:"DELETE"});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось удалить материал");
+    $("review-card").style.display="none";$("result-card").style.display="none";currentDraft=null;
+    await loadProject();notice("Материал удалён. "+(data.message||""));
+  }catch(error){notice(error.message,true);}
+}
+$("asset-search").addEventListener("input",renderAllFiles);
+$("asset-filter").addEventListener("change",renderAllFiles);
 async function loadProject(){try{const response=await fetch(api);const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось открыть проект");$("project-name").textContent=data.name;document.title=data.name+" — Создание видео";projectFiles=data.files||[];renderAllFiles();await restoreProgress();}catch(error){notice(error.message,true);}}
 async function restoreProgress(){const [draftResponse,renderResponse]=await Promise.all([fetch(api+"/draft"),fetch(api+"/render-status")]);if(draftResponse.ok){currentDraft=await draftResponse.json();renderDraft(currentDraft);$("prepare-button").textContent="Подготовить заново";setStep(3);$("review-card").style.display="block";}if(renderResponse.ok){const status=await renderResponse.json();if(status.status==="completed"){showResult(status);return;}if(status.status==="processing"){$("prepare-button").disabled=true;$("upload-button").disabled=true;setStep(3);showProgress("Собираем ваше видео",status.message||"Подготавливаем фрагменты…",status.progress||0);watchRender();}}}
 $("file-input").addEventListener("change",event=>{selectedFiles=Array.from(event.target.files||[]);renderSelected();});
