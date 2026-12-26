@@ -73,6 +73,21 @@ function buildDraft(projectPath, projectId) {
         }
     }
 
+    // Фотографии превращаются в короткие неподвижные планы по 4 секунды.
+    for (const imageFile of mediaAnalysis.files || []) {
+        if (imageFile.type !== "image" || imageFile.status !== "ready") continue;
+        candidates.push({
+            filename: imageFile.filename,
+            displayName: fileIndex[imageFile.filename] || imageFile.filename,
+            startTime: 0,
+            endTime: 4,
+            duration: 4,
+            score: 90,
+            previewUrl: "/api/projects/" + projectId + "/files/" + encodeURIComponent(imageFile.filename),
+            isImage: true
+        });
+    }
+
     if (!candidates.length) {
         const error = new Error("Не нашлось подходящих фрагментов. Проверьте, что видео проанализировано.");
         error.statusCode = 400;
