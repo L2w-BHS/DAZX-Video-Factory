@@ -67,7 +67,9 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     }
 
     const draft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
-    const editor = readSettings(projectPath);\n    const subtitleData = readSubtitles(projectPath);\n    const subtitlesEnabled = draft.subtitlesEnabled !== false;
+    const editor = readSettings(projectPath);
+    const subtitleData = readSubtitles(projectPath);
+    const subtitlesEnabled = draft.subtitlesEnabled !== false;
     const rawClips = (draft.clips || []).filter(clip =>
         clip && typeof clip.filename === "string" &&
         path.basename(clip.filename) === clip.filename &&
