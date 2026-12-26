@@ -84,12 +84,13 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             if (duration < 0.3 || duration > 120) continue;
             const sourcePath = path.join(filesDir, clip.filename);
             const segmentPath = path.join(tempDir, "segment-" + String(index + 1).padStart(3, "0") + ".mp4");
-            const audio = await hasAudio(sourcePath);
-            const args = [
-                "-hide_banner", "-loglevel", "error",
-                "-ss", String(Number(clip.startTime)),
-                "-i", sourcePath
-            ];
+            const audio = clip.isImage ? false : await hasAudio(sourcePath);
+            const args = ["-hide_banner", "-loglevel", "error"];
+            if (clip.isImage) {
+                args.push("-loop", "1", "-framerate", "30", "-i", sourcePath);
+            } else {
+                args.push("-ss", String(Number(clip.startTime)), "-i", sourcePath);
+            }
             if (!audio) {
                 args.push("-f", "lavfi", "-t", String(duration), "-i",
                     "anullsrc=channel_layout=stereo:sample_rate=48000");
