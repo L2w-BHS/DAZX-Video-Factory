@@ -8,7 +8,7 @@ const { normalizeSettings, DEFAULT_SETTINGS } = require("./prompt-editor");
 const { getClientFolder, getClient } = require("./client-workspaces");
 
 const execFileAsync = promisify(execFile);
-const VISUAL_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"]);
+const VISUAL_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".avif"]);
 
 function parseJson(value) {
     const text = String(value || "").trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
