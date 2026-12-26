@@ -39,17 +39,20 @@ function buildDraft(projectPath, projectId) {
             const sourceStart = Number(scene.startTime);
             const sourceEnd = Number(scene.endTime);
             const sourceDuration = sourceEnd - sourceStart;
-            const duration = Math.min(sourceDuration, SHOT_SECONDS);
-            const midpoint = (sourceStart + sourceEnd) / 2;
-            const startTime = clamp(midpoint - duration / 2, sourceStart, sourceEnd - duration);
-            candidates.push({
-                filename: video.filename,
-                startTime: Number(startTime.toFixed(2)),
-                endTime: Number((startTime + duration).toFixed(2)),
-                duration: Number(duration.toFixed(2)),
-                score: Number(score.toFixed(1)),
-                previewUrl: scene.previewUrl || null
-            });
+            // Длинную сцену разбиваем на короткие самостоятельные планы.
+            for (let offset = sourceStart; offset < sourceEnd; offset += SHOT_SECONDS) {
+                const duration = Math.min(SHOT_SECONDS, sourceEnd - offset);
+                if (duration < 1.2) continue;
+                const startTime = clamp(offset, sourceStart, sourceEnd - duration);
+                candidates.push({
+                    filename: video.filename,
+                    startTime: Number(startTime.toFixed(2)),
+                    endTime: Number((startTime + duration).toFixed(2)),
+                    duration: Number(duration.toFixed(2)),
+                    score: Number((score - Math.abs(duration - 5) * 2).toFixed(1)),
+                    previewUrl: scene.previewUrl || null
+                });
+            }
         }
     }
 
