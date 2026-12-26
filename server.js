@@ -10,6 +10,7 @@ const crypto = require("crypto");
 const { analyzeProject, getMediaType } = require("./src/services/media-analysis");
 const { analyzeProjectWithGroq } = require("./src/services/groq-scene-analysis");
 const { buildDraft } = require("./src/services/draft-builder");
+const { readSettings, saveSettings, normalizeSettings, interpretPrompt } = require("./src/services/prompt-editor");
 const { renderProject } = require("./src/services/video-render");
 const renderJobs = new Map();
 
@@ -357,6 +358,41 @@ app.get("/project/:id", (req, res) => {
         return res.status(400).send("Некорректный ID проекта");
     }
     res.sendFile(path.join(__dirname, "public", "project.html"));
+});
+
+// Настройки prompt-редактора
+app.get("/api/projects/:id/editor", (req, res) => {
+    if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+    const projectPath = path.join(PROJECTS_DIR, req.params.id);
+    if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+    const draftPath = path.join(projectPath, "analysis", "draft.json");
+    if (!fs.existsSync(draftPath)) return res.status(409).json({ error: "Сначала подготовьте черновик видео." });
+    res.json({ settings: readSettings(projectPath), draft: JSON.parse(fs.readFileSync(draftPath, "utf8")) });
+});
+
+app.post("/api/projects/:id/editor/command", rejectWhileRendering, async (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const current = readSettings(projectPath);
+        const result = await interpretPrompt(req.body && req.body.prompt, current);
+        res.json(result);
+    } catch (error) {
+        res.status(error.statusCode || 502).json({ error: error.message || "Не удалось обработать команду" });
+    }
+});
+
+app.put("/api/projects/:id/editor", rejectWhileRendering, (req, res) => {
+    try {
+        if (!safeId(req.params.id)) return res.status(400).json({ error: "Некорректный ID проекта" });
+        const projectPath = path.join(PROJECTS_DIR, req.params.id);
+        if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
+        const settings = saveSettings(projectPath, normalizeSettings(req.body || {}));
+        res.json({ success: true, settings });
+    } catch (error) {
+        res.status(500).json({ error: "Не удалось сохранить настройки редактора" });
+    }
 });
 
 // Анализ материалов проекта: метаданные и кадры из каждого видео
