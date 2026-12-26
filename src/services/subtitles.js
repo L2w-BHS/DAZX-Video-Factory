@@ -42,7 +42,7 @@ function buildTimelineSrt(words, clips) {
             if (group.length) cues.push({
                 start: group[0].start,
                 end: group[group.length - 1].end,
-                text: group.map(item => item.text).join(" ").replace(/\\s+/g, " ")
+                text: group.map(item => item.text).join(" ").replace(/\s+/g, " ")
             });
         }
         timelineOffset += Math.max(0, clipEnd - clipStart);
