@@ -471,13 +471,15 @@ app.put("/api/projects/:id/timeline", rejectWhileRendering, (req, res) => {
                 (!raw.isImage && endTime - startTime < 0.3) || endTime - startTime > 120) {
                 return res.status(400).json({ error: "Один из фрагментов содержит некорректные границы или исходный файл отсутствует." });
             }
-            const base = (draft.clips || []).find(item => item.filename === filename);
-            if (!base) return res.status(400).json({ error: "Нельзя добавить в таймлайн неизвестный исходный файл." });
-            const sourceStartTime = Number(base.sourceStartTime ?? base.startTime);
-            const sourceEndTime = Number(base.sourceEndTime ?? base.endTime);
-            if (!raw.isImage && (startTime < sourceStartTime - 0.01 || endTime > sourceEndTime + 0.01)) {
-                return res.status(400).json({ error: "Обрезка должна оставаться внутри исходного выбранного фрагмента." });
-            }
+            const base = (draft.clips || []).find(item => {
+                if (item.filename !== filename) return false;
+                const low = Number(item.sourceStartTime ?? item.startTime);
+                const high = Number(item.sourceEndTime ?? item.endTime);
+                return raw.isImage || (startTime >= low - 0.01 && endTime <= high + 0.01);
+            });
+            if (!base) return res.status(400).json({ error: "Нельзя добавить в таймлайн неизвестный исходный файл или выйти за границы выбранной сцены." });
+            const sourceStartTime = Number(raw.sourceStartTime ?? base.sourceStartTime ?? base.startTime);
+            const sourceEndTime = Number(raw.sourceEndTime ?? base.sourceEndTime ?? base.endTime);
             next.push({
                 ...base,
                 ...raw,
