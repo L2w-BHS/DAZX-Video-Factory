@@ -157,9 +157,10 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 const outline = editor.captions.outlineColor.slice(1);
                 const y = editor.captions.position === "top" ? "h*0.08"
                     : editor.captions.position === "center" ? "(h-text_h)/2" : "h*0.82-text_h/2";
+                const alpha = editor.captions.animation === "fade" ? ":alpha='if(lt(t,0.65),t/0.65,1)'" : "";
                 filters.push("drawtext=textfile='" + escapedTitlePath + "':fontcolor=0x" + color +
                     ":font=\x27" + fontFamily + "\x27:fontsize=" + editor.captions.fontSize + ":borderw=" + editor.captions.outlineWidth +
-                    ":bordercolor=0x" + outline + ":x=(w-text_w)/2:y=" + y);
+                    ":bordercolor=0x" + outline + alpha + ":x=(w-text_w)/2:y=" + y);
             }
             filters.push("format=yuv420p");
             const audioFilters = [
