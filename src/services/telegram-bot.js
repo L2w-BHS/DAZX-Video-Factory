@@ -394,15 +394,18 @@ function createTelegramBot(options = {}) {
             try {
                 const quota = await getGroqUsage();
                 if (quota && quota.available) {
-                    quotaText = "\n\nЛИМИТЫ GROQ (последний ответ API)\n" +
-                        "Запросы на сегодня: " + (quota.requestsRemainingToday ?? "неизвестно") +
-                        (quota.requestsLimitToday ? " / " + quota.requestsLimitToday : "") + "\n" +
-                        "Токены в минутном окне: " + (quota.tokensRemainingThisMinute ?? "неизвестно") +
-                        (quota.tokensLimitThisMinute ? " / " + quota.tokensLimitThisMinute : "") + "\n" +
+                    const modelLines = Object.entries(quota.models || {}).map(([model, item]) =>
+                        "• " + model + ": запросы сегодня " + (item.requestsRemainingToday ?? "—") +
+                        (item.requestsLimitToday ? "/" + item.requestsLimitToday : "") +
+                        ", токены/мин " + (item.tokensRemainingThisMinute ?? "—") +
+                        (item.tokensLimitThisMinute ? "/" + item.tokensLimitThisMinute : "")
+                    ).join("\n");
+                    quotaText = "\n\nЛИМИТЫ GROQ ПО МОДЕЛЯМ\n" +
+                        (modelLines || "Нет данных по моделям.") + "\n" +
                         "Обновлено: " + (quota.updatedAt ? new Date(quota.updatedAt).toLocaleTimeString("ru-RU") : "—") +
                         (quota.isStale ? " (данные устарели)" : "") + "\n" +
                         "Токенов обработано приложением сегодня: " + Number(quota.daily?.tokensObserved || 0) + " (не общий лимит аккаунта).\n" +
-                        "Остаток дневных токенов Groq не передаёт в стандартных заголовках API — точное значение смотрите в Console → Limits.";
+                        "Дневной остаток токенов и лимит аудиосекунд не приходят в стандартных заголовках API. Точные значения — в Groq Console → Limits.";
                 }
             } catch (_) {}
         }
