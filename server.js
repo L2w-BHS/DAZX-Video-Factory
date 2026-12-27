@@ -109,7 +109,7 @@ async function prepareTelegramRevision(projectId, note) {
         projectId,
         createdAt: new Date().toISOString(),
         note: String(note).slice(0, 1500),
-        explanation: [interpreted.explanation, montage.explanation].filter(Boolean).join(" "),
+        explanation: montage.hasChanges ? montage.explanation : interpreted.explanation,
         settings: interpreted.settings,
         draft: montage.draft,
         changes: allChanges,
