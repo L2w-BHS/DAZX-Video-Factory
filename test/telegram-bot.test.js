@@ -61,3 +61,34 @@ test("Telegram bot stays disabled when no token is configured", () => {
     assert.equal(bot.configured, false);
     assert.equal(typeof bot.stop, "function");
 });
+
+const {
+    createMainKeyboard,
+    progressBar,
+    statusLabel
+} = require("../src/services/telegram-bot");
+
+test("dashboard keyboard has useful sections and no internal product branding", () => {
+    const keyboard = createMainKeyboard();
+    const buttons = keyboard.inline_keyboard.flat();
+    const labels = buttons.map(button => button.text).join(" ");
+    assert.match(labels, /Создать ролик/);
+    assert.match(labels, /Проекты/);
+    assert.match(labels, /Стили/);
+    assert.match(labels, /Материалы/);
+    assert.doesNotMatch(labels, /dazx/i);
+    assert.ok(buttons.every(button => button.callback_data.length <= 64));
+});
+
+test("animated progress bar is clamped and has a stable width", () => {
+    assert.equal(progressBar(0), "░".repeat(12));
+    assert.equal(progressBar(100), "▓".repeat(12));
+    assert.equal(progressBar(150), "▓".repeat(12));
+    assert.equal(progressBar(-10), "░".repeat(12));
+});
+
+test("project status labels are clear for the dashboard", () => {
+    assert.equal(statusLabel({ status: "created" }, "pending"), "Создан");
+    assert.equal(statusLabel({ status: "rendered" }, "pending"), "Готов к проверке");
+    assert.equal(statusLabel({ status: "rejected" }, "rejected"), "Отклонён");
+});
