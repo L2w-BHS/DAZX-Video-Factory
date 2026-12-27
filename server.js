@@ -195,7 +195,7 @@ const telegramBot = createTelegramBot({
         fs.writeFileSync(path.join(folder, storedName), buffer);
         return { name: safeName, size: buffer.length };
     },
-    createWorkspaceProject: styleId => {
+    createWorkspaceProject: (styleId, musicFilename) => {
         const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
         if (typeof styleId === "string" && styleId.startsWith("template:")) {
             const templateId = styleId.slice("template:".length);
@@ -206,6 +206,12 @@ const telegramBot = createTelegramBot({
             saveSettings(projectPath, template.settings);
             const projectFile = path.join(projectPath, "project.json");
             const saved = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+            if (musicFilename) {
+                if (getMediaType(musicFilename) !== "audio" || !fs.existsSync(path.join(projectPath, "files", musicFilename))) {
+                    throw new Error("Выбранная музыкальная дорожка не найдена в Materials.");
+                }
+                saved.defaultMusicFilename = musicFilename;
+            }
             saved.templateId = template.id;
             saved.templateName = template.name;
             saved.styleName = template.name;
@@ -226,7 +232,18 @@ const telegramBot = createTelegramBot({
             fs.writeFileSync(projectFile, JSON.stringify(saved, null, 2), "utf8");
             return { ...project, templateId: template.id, templateName: template.name, styleName: template.name };
         }
-        return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
+        const project = clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
+        if (musicFilename) {
+            const projectPath = path.join(PROJECTS_DIR, project.id);
+            if (getMediaType(musicFilename) !== "audio" || !fs.existsSync(path.join(projectPath, "files", musicFilename))) {
+                throw new Error("Выбранная музыкальная дорожка не найдена в Materials.");
+            }
+            const projectFile = path.join(projectPath, "project.json");
+            const saved = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+            saved.defaultMusicFilename = musicFilename;
+            fs.writeFileSync(projectFile, JSON.stringify(saved, null, 2), "utf8");
+        }
+        return project;
     },
     runAutomaticWorkflow,
     prepareRevision: prepareTelegramRevision,
