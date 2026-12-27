@@ -2,10 +2,12 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProjectLocally } = require("./local-scene-analysis");
+const { recordGroqResponse, recordGroqError } = require("./groq-usage");
 
 const DEFAULT_MODEL = "qwen/qwen3.8-27b";
 const IMAGES_PER_REQUEST = 3;
-const MAX_FRAMES_PER_VIDEO = 24;
+const DEFAULT_MAX_FRAMES_PER_VIDEO = 48;
+const DEFAULT_SAMPLE_INTERVAL = 1.5;
 
 function fileKey(filename) {
     return crypto.createHash("sha256").update(filename).digest("hex").slice(0, 20);
@@ -30,7 +32,7 @@ function parseModelJson(value) {
     return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-async function askGroq(model, apiKey, frames, styleInstructions = "") {
+async function askGroq(model, apiKey, frames, styleInstructions = "", storageDir = null) {
     const content = [{
         type: "text",
         text: [
@@ -71,8 +73,10 @@ async function askGroq(model, apiKey, frames, styleInstructions = "") {
     });
 
     const data = await response.json().catch(() => ({}));
+    if (storageDir) recordGroqResponse(storageDir, response, model, data.usage);
     if (!response.ok) {
         const message = data.error?.message || "Groq вернул ошибку HTTP " + response.status;
+        if (storageDir) recordGroqError(storageDir, message, model);
         const error = new Error(message);
         error.statusCode = response.status === 429 ? 503 : 502;
         throw error;
@@ -125,27 +129,45 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
         if (!media || !Array.isArray(media.frames)) continue;
 
         const frameDir = path.join(projectPath, "analysis", fileKey(video.filename));
-        let samples = video.scenes.map((scene, sceneIndex) => {
-            const middle = (Number(scene.startTime) + Number(scene.endTime)) / 2;
-            const frame = nearestFrame(media.frames, middle);
+        const maxFrames = Math.max(12, Math.min(120, Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO));
+        const interval = Math.max(0.5, Math.min(5, Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL));
+        const duration = Math.max(0, Number(video.duration) || Math.max(...video.scenes.map(scene => Number(scene.endTime) || 0)));
+        const targetTimes = new Set();
+        for (let time = 0; time < duration; time += interval) targetTimes.add(Number(time.toFixed(2)));
+        // Include scene boundaries and centers so short but important scenes are not skipped.
+        for (const scene of video.scenes) {
+            const start = Number(scene.startTime) || 0;
+            const end = Number(scene.endTime) || start;
+            targetTimes.add(Number(((start + end) / 2).toFixed(2)));
+            if (end - start > 2.5) {
+                targetTimes.add(Number((start + (end - start) * 0.25).toFixed(2)));
+                targetTimes.add(Number((start + (end - start) * 0.75).toFixed(2)));
+            }
+        }
+        let times = [...targetTimes].filter(time => time >= 0 && (!duration || time <= duration)).sort((a, b) => a - b);
+        if (times.length > maxFrames) {
+            times = Array.from({ length: maxFrames }, (_, index) =>
+                times[Math.round(index * (times.length - 1) / Math.max(1, maxFrames - 1))]
+            );
+        }
+        let samples = times.map(time => {
+            const frame = nearestFrame(media.frames, time);
             if (!frame?.url) return null;
             const filename = path.basename(decodeURIComponent(frame.url.split("/").pop()));
             const framePath = path.join(frameDir, filename);
             if (!fs.existsSync(framePath)) return null;
+            const sceneIndex = Math.max(0, video.scenes.findIndex(scene =>
+                Number(frame.time) >= Number(scene.startTime) && Number(frame.time) <= Number(scene.endTime)
+            ));
             return { sceneIndex, time: Number(frame.time), path: framePath };
-        }).filter(Boolean);
-
-        // Не более 24 изображений на исходное видео, равномерно по его сценам.
-        if (samples.length > MAX_FRAMES_PER_VIDEO) {
-            samples = Array.from({ length: MAX_FRAMES_PER_VIDEO }, (_, index) =>
-                samples[Math.round(index * (samples.length - 1) / (MAX_FRAMES_PER_VIDEO - 1))]
-            );
-        }
+        }).filter(Boolean).filter((sample, index, list) =>
+            list.findIndex(item => item.path === sample.path) === index
+        );
 
         let videoAnalyzedFrames = 0;
         for (let offset = 0; offset < samples.length; offset += IMAGES_PER_REQUEST) {
             const batch = samples.slice(offset, offset + IMAGES_PER_REQUEST);
-            const response = await askGroq(model, apiKey, batch, styleInstructions);
+            const response = await askGroq(model, apiKey, batch, styleInstructions, path.resolve(projectPath, "..", ".."));
             const descriptions = Array.isArray(response.frames) ? response.frames : [];
 
             for (const description of descriptions) {
@@ -153,23 +175,24 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
                 if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= batch.length) continue;
                 const sample = batch[localIndex];
                 const scene = video.scenes[sample.sceneIndex];
-
-                if (typeof description.description === "string" && description.description.trim()) {
-                    scene.description = description.description.trim().slice(0, 500);
-                }
-                if (typeof description.action === "string" && description.action.trim()) {
-                    scene.action = description.action.trim().slice(0, 300);
-                }
-                if (["good", "normal", "poor"].includes(description.visualQuality)) {
-                    scene.visualQuality = description.visualQuality;
-                }
-                if (typeof description.keep === "boolean") scene.keep = description.keep;
-                if (typeof description.editingSuggestion === "string" && description.editingSuggestion.trim()) {
-                    scene.editingSuggestion = description.editingSuggestion.trim().slice(0, 400);
-                }
-                if (typeof description.mood === "string" && description.mood.trim()) {
-                    scene.mood = description.mood.trim().slice(0, 120);
-                }
+                const observation = {
+                    time: sample.time,
+                    description: String(description.description || "").trim().slice(0, 500),
+                    action: String(description.action || "").trim().slice(0, 300),
+                    editingSuggestion: String(description.editingSuggestion || "").trim().slice(0, 300),
+                    visualQuality: ["good", "normal", "poor"].includes(description.visualQuality) ? description.visualQuality : "normal",
+                    mood: String(description.mood || "").trim().slice(0, 100)
+                };
+                scene.observations = Array.isArray(scene.observations) ? scene.observations : [];
+                scene.observations.push(observation);
+                scene.description = scene.observations.map(item => item.description).filter(Boolean).join(" ").slice(0, 900);
+                scene.action = scene.observations.map(item => item.action).filter(Boolean).join("; ").slice(0, 500);
+                scene.editingSuggestion = scene.observations.map(item => item.editingSuggestion).filter(Boolean).join("; ").slice(0, 500);
+                scene.visualQuality = scene.observations.some(item => item.visualQuality === "poor") ? "poor"
+                    : scene.observations.some(item => item.visualQuality === "good") ? "good" : "normal";
+                scene.mood = [...new Set(scene.observations.map(item => item.mood).filter(Boolean))].slice(0, 3).join(", ");
+                if (description.keep === false) scene.keep = false;
+                else if (scene.keep !== false) scene.keep = true;
                 videoAnalyzedFrames += 1;
                 analyzedFrames += 1;
             }
@@ -177,7 +200,7 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
 
         const moods = video.scenes.map(scene => scene.mood).filter(Boolean);
         if (moods.length) video.mood = [...new Set(moods)].slice(0, 4).join(", ");
-        video.summary = "Groq распознал содержание " + videoAnalyzedFrames + " кадров. Найдено фрагментов: " + video.scenes.length + ".";
+        video.summary = "Groq последовательно изучил " + videoAnalyzedFrames + " кадров с временными метками; описания объединены по " + video.scenes.length + " сценам.";
         video.editingNotes = [
             "Содержание выбранных кадров распознано облачной моделью Groq.",
             "Границы сцен предварительно найдены локально с помощью FFmpeg.",
@@ -191,7 +214,7 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
     result.provider = "Groq";
     result.model = model;
     result.analyzedFrames = analyzedFrames;
-    result.note = "В Groq отправлены только выбранные кадры (до 24 на одно видео). Исходные видео целиком не загружались.";
+    result.note = "В Groq отправлены выборочные кадры с адаптивным шагом около " + (Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL) + " сек. (лимит " + (Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO) + " кадров на видео). Исходные видео целиком не загружались.";
     fs.writeFileSync(
         path.join(projectPath, "analysis", "ai-scenes.json"),
         JSON.stringify(result, null, 2),
