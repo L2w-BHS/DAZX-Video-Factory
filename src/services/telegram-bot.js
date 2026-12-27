@@ -5,6 +5,8 @@ const axios = require("axios");
 const TELEGRAM_API = "https://api.telegram.org";
 const PROJECT_ID_PATTERN = /^[a-f0-9-]{36}$/i;
 const MAX_VIDEO_BYTES = 49 * 1024 * 1024;
+const SPINNER = ["◐", "◓", "◑", "◒"];
+const BAR_SIZE = 12;
 
 let bot = null;
 
@@ -69,18 +71,53 @@ function formatBytes(bytes) {
     return mb >= 1024 ? (mb / 1024).toFixed(2) + " ГБ" : mb.toFixed(1) + " МБ";
 }
 
+function progressBar(value, size = BAR_SIZE) {
+    const progress = Math.max(0, Math.min(100, Number(value) || 0));
+    const filled = Math.round(progress / 100 * size);
+    return "▓".repeat(filled) + "░".repeat(size - filled);
+}
+
+function statusLabel(project, reviewStatus) {
+    if (reviewStatus === "approved" || project.status === "approved") return "Одобрен";
+    if (reviewStatus === "revision_requested" || project.status === "revision_requested") return "Нужны правки";
+    if (reviewStatus === "rejected" || project.status === "rejected") return "Отклонён";
+    if (project.status === "rendered" || project.status === "completed") return "Готов к проверке";
+    if (project.status === "created") return "Создан";
+    if (project.status === "processing") return "В работе";
+    return String(project.status || "В работе");
+}
+
 function createReviewKeyboard(projectId) {
     return {
         inline_keyboard: [
             [
-                { text: "Одобрить", callback_data: "review:approve:" + projectId },
-                { text: "На доработку", callback_data: "review:revise:" + projectId }
+                { text: "✓ Одобрить", callback_data: "review:approve:" + projectId },
+                { text: "↻ Нужны правки", callback_data: "review:revise:" + projectId }
             ],
-            [
-                { text: "Отклонить", callback_data: "review:reject:" + projectId }
-            ]
+            [{ text: "✕ Отклонить", callback_data: "review:reject:" + projectId }]
         ]
     };
+}
+
+function createMainKeyboard() {
+    return {
+        inline_keyboard: [
+            [{ text: "🎬 Создать ролик", callback_data: "panel:create" }],
+            [
+                { text: "📁 Проекты", callback_data: "panel:projects" },
+                { text: "🎨 Стили", callback_data: "panel:styles" }
+            ],
+            [
+                { text: "🗂 Материалы", callback_data: "panel:materials" },
+                { text: "⚙️ Состояние", callback_data: "panel:status" }
+            ],
+            [{ text: "ℹ️ Помощь", callback_data: "panel:help" }]
+        ]
+    };
+}
+
+function createBackKeyboard() {
+    return { inline_keyboard: [[{ text: "← В панель управления", callback_data: "panel:home" }]] };
 }
 
 function createTelegramBot(options = {}) {
@@ -91,6 +128,7 @@ function createTelegramBot(options = {}) {
     const allowedChatIds = options.allowedChatIds || parseAllowedChatIds();
     const logger = options.logger || console;
     const getWorkspaceStyles = options.getWorkspaceStyles;
+    const getWorkspaceOverview = options.getWorkspaceOverview;
     const createWorkspaceProject = options.createWorkspaceProject;
     const runAutomaticWorkflow = options.runAutomaticWorkflow;
     const learnFromRevision = options.learnFromRevision;
@@ -98,23 +136,15 @@ function createTelegramBot(options = {}) {
     let stopped = false;
     let offset = 0;
     let pollingPromise = null;
-    const awaitingRevision = new Set();
+    const awaitingRevision = new Map();
+    const activeWorkflows = new Set();
+    const workflowMessages = new Map();
+    const renderStatusMessages = new Map();
 
-    if (!token) {
-        return {
-            configured: false,
-            stop() {}
-        };
-    }
+    if (!token) return { configured: false, stop() {} };
+    if (!projectsDir) throw new Error("Для Telegram-бота не указан путь к папке проектов.");
 
-    if (!projectsDir) {
-        throw new Error("Для Telegram-бота не указан путь к папке проектов.");
-    }
-
-    const api = axios.create({
-        baseURL: TELEGRAM_API + "/bot" + token,
-        timeout: 35000
-    });
+    const api = axios.create({ baseURL: TELEGRAM_API + "/bot" + token, timeout: 35000 });
 
     async function call(method, payload = {}) {
         const response = await api.post("/" + method, payload);
@@ -133,264 +163,559 @@ function createTelegramBot(options = {}) {
         });
     }
 
+    async function editMessage(chatId, messageId, text, replyMarkup) {
+        const payload = {
+            chat_id: chatId,
+            message_id: messageId,
+            text,
+            disable_web_page_preview: true
+        };
+        if (replyMarkup) payload.reply_markup = replyMarkup;
+        try {
+            return await call("editMessageText", payload);
+        } catch (error) {
+            if (String(error.message).includes("message is not modified")) return null;
+            throw error;
+        }
+    }
+
+    async function answerCallback(query, text = "") {
+        try {
+            await call("answerCallbackQuery", {
+                callback_query_id: query.id,
+                ...(text ? { text } : {})
+            });
+        } catch (error) {
+            logger.error("[Telegram] Не удалось ответить на нажатие:", error.message);
+        }
+    }
+
     function isAuthorized(chatId) {
         return allowedChatIds.has(String(chatId));
     }
 
-    async function showSetupInstructions(chatId) {
-        await sendMessage(
-            chatId,
-            "DAZX подключён к Telegram, но этот чат ещё не разрешён.\n\n" +
-            "Ваш chat_id: " + chatId + "\n\n" +
-            "Добавьте его в .env:\nTELEGRAM_CHAT_ID=" + chatId +
-            "\n\nЗатем перезапустите DAZX. Не отправляйте токен бота другим людям."
-        );
-    }
-
-    async function sendProjects(chatId) {
-        const projects = fs.readdirSync(projectsDir, { withFileTypes: true })
+    function listProjects(limit = 8) {
+        if (!fs.existsSync(projectsDir)) return [];
+        return fs.readdirSync(projectsDir, { withFileTypes: true })
             .filter(entry => entry.isDirectory() && isValidProjectId(entry.name))
             .map(entry => {
                 const folder = path.join(projectsDir, entry.name);
                 const project = readProject(folder);
                 if (!project) return null;
-                const review = readReview(folder);
-                return { ...project, reviewStatus: review.status };
+                return { ...project, reviewStatus: readReview(folder).status };
             })
             .filter(Boolean)
             .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-            .slice(0, 8);
+            .slice(0, limit);
+    }
 
+    async function showSetupInstructions(chatId) {
+        await sendMessage(chatId,
+            "Этот чат ещё не подключён к управлению.\n\n" +
+            "Ваш chat_id: " + chatId + "\n\n" +
+            "Добавьте его в локальный файл .env:\nTELEGRAM_CHAT_ID=" + chatId +
+            "\n\nЗатем перезапустите приложение и отправьте /start ещё раз. Токен бота никому не пересылайте."
+        );
+    }
+
+    async function showHome(chatId, messageId) {
+        const text = "🎬 ПАНЕЛЬ УПРАВЛЕНИЯ\n\n" +
+            "Всё готово к работе. Выберите нужный раздел:";
+        if (messageId) await editMessage(chatId, messageId, text, createMainKeyboard());
+        else await sendMessage(chatId, text, { reply_markup: createMainKeyboard() });
+    }
+
+    async function showHelp(chatId, messageId) {
+        const text = "ℹ️ КАК ПОЛЬЗОВАТЬСЯ\n\n" +
+            "1. Добавьте исходные видео, фото и музыку в папку Materials.\n" +
+            "2. При желании загрузите примеры монтажа в Training и сохраните стиль.\n" +
+            "3. Нажмите «Создать ролик» и выберите стиль.\n" +
+            "4. Дождитесь готового видео прямо здесь.\n" +
+            "5. Одобрите результат или отправьте комментарий с правками.\n\n" +
+            "Команды: /start — панель, /projects — проекты, /status — состояние, /help — помощь.";
+        if (messageId) await editMessage(chatId, messageId, text, createBackKeyboard());
+        else await sendMessage(chatId, text, { reply_markup: createBackKeyboard() });
+    }
+
+    async function showProjects(chatId, messageId) {
+        const projects = listProjects(8);
         if (!projects.length) {
-            await sendMessage(chatId, "Пока нет проектов. Создайте первый проект в DAZX.");
+            const text = "📁 ПРОЕКТЫ\n\nПока проектов нет. Добавьте исходники и создайте первый ролик.";
+            if (messageId) await editMessage(chatId, messageId, text, createBackKeyboard());
+            else await sendMessage(chatId, text, { reply_markup: createBackKeyboard() });
             return;
         }
 
-        const lines = projects.map((project, index) => {
-            const status = project.reviewStatus === "approved" ? "одобрен"
-                : project.reviewStatus === "revision_requested" ? "нужна доработка"
-                    : project.reviewStatus === "rejected" ? "отклонён"
-                        : project.status === "created" ? "создан" : String(project.status || "в работе");
-            return (index + 1) + ". " + (project.name || "Без названия") + " — " + status;
-        });
-        await sendMessage(chatId, "Последние проекты DAZX:\n\n" + lines.join("\n"));
+        const rows = projects.map((project, index) => [{
+            text: (index + 1) + ". " + String(project.name || "Без названия").slice(0, 34) +
+                " · " + statusLabel(project, project.reviewStatus),
+            callback_data: "panel:project:" + project.id
+        }]);
+        rows.push([{ text: "← В панель управления", callback_data: "panel:home" }]);
+        const text = "📁 ПОСЛЕДНИЕ ПРОЕКТЫ\n\nВыберите проект, чтобы посмотреть детали и статус.";
+        if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: rows });
+        else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: rows } });
     }
 
-    async function sendMainMenu(chatId) {
-        await sendMessage(chatId, "Что будем делать?", { reply_markup: { inline_keyboard: [
-            [{ text: "🎬 Собрать ролик из Materials", callback_data: "workflow:start" }],
-            [{ text: "🎨 Посмотреть стили", callback_data: "workflow:styles" }],
-            [{ text: "📂 Последние проекты", callback_data: "workflow:projects" }]
-        ] } });
+    async function showProject(chatId, projectId, messageId) {
+        if (!isValidProjectId(projectId)) return;
+        const folder = path.join(projectsDir, projectId);
+        const project = readProject(folder);
+        if (!project) {
+            await sendMessage(chatId, "Проект не найден.");
+            return;
+        }
+        const review = readReview(folder);
+        const renderPath = path.join(folder, "analysis", "render-status.json");
+        let render = null;
+        try { render = JSON.parse(fs.readFileSync(renderPath, "utf8")); } catch (_) {}
+        const text = "🎞 " + String(project.name || "Без названия") + "\n\n" +
+            "Статус: " + statusLabel(project, review.status) + "\n" +
+            "Стиль: " + String(project.styleName || "Стандартный") + "\n" +
+            "Создан: " + (project.createdAt ? new Date(project.createdAt).toLocaleString("ru-RU") : "—") +
+            (render && Number.isFinite(Number(render.progress)) ? "\nПрогресс: " + Math.round(Number(render.progress)) + "%" : "") +
+            (review.revisionNote ? "\n\nПоследний комментарий:\n" + String(review.revisionNote).slice(0, 700) : "");
+        const keyboard = [];
+        if (review.status === "pending" && (project.status === "rendered" || (render && render.status === "completed"))) {
+            keyboard.push([
+                { text: "✓ Одобрить", callback_data: "review:approve:" + projectId },
+                { text: "↻ На доработку", callback_data: "review:revise:" + projectId }
+            ]);
+            keyboard.push([{ text: "✕ Отклонить", callback_data: "review:reject:" + projectId }]);
+        }
+        keyboard.push([{ text: "← К проектам", callback_data: "panel:projects" }]);
+        keyboard.push([{ text: "⌂ Панель управления", callback_data: "panel:home" }]);
+        if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: keyboard });
+        else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: keyboard } });
     }
 
-    async function sendStylePicker(chatId) {
+    async function showStyles(chatId, messageId) {
         const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
-        const keyboard = (styles || []).slice(0, 8).map(style => [{
-            text: "🎨 " + String(style.name || "Без названия").slice(0, 50),
+        const rows = (styles || []).slice(0, 10).map(style => [{
+            text: "🎨 " + String(style.name || "Без названия").slice(0, 48),
+            callback_data: "panel:style:" + style.id
+        }]);
+        rows.push([{ text: "← В панель управления", callback_data: "panel:home" }]);
+        const text = "🎨 СТИЛИ МОНТАЖА\n\n" +
+            (styles.length
+                ? "Сохранено стилей: " + styles.length + ". Выберите стиль, чтобы посмотреть описание или сразу создать ролик."
+                : "Сохранённых стилей пока нет. Загрузите пример готового видео и скриншоты в Training, затем запустите анализ на странице рабочего пространства.");
+        if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: rows });
+        else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: rows } });
+    }
+
+    async function showStyle(chatId, styleId, messageId) {
+        if (!/^[a-f0-9-]{36}$/i.test(styleId)) return;
+        const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
+        const style = (styles || []).find(item => item.id === styleId);
+        if (!style) {
+            await sendMessage(chatId, "Этот стиль не найден. Обновите список стилей.");
+            return;
+        }
+        const analysis = style.analysis || {};
+        const details = [
+            "🎨 " + String(style.name || "Без названия"),
+            "",
+            String(style.description || "Описание не добавлено."),
+            "",
+            "Правила монтажа: " + (style.editingRules ? "сохранены" : "не заданы"),
+            "Темп: " + String(analysis.pace || "не определён"),
+            "Средняя длина кадра: " + (analysis.averageShotSeconds ? analysis.averageShotSeconds + " сек." : "авто"),
+            "Обратная связь: " + (Array.isArray(style.feedback) ? style.feedback.length : 0) + " заметок"
+        ].join("\n");
+        const keyboard = {
+            inline_keyboard: [
+                [{ text: "▶ Создать ролик в этом стиле", callback_data: "workflow:run:" + style.id }],
+                [{ text: "← К списку стилей", callback_data: "panel:styles" }],
+                [{ text: "⌂ Панель управления", callback_data: "panel:home" }]
+            ]
+        };
+        if (messageId) await editMessage(chatId, messageId, details, keyboard);
+        else await sendMessage(chatId, details, { reply_markup: keyboard });
+    }
+
+    async function showMaterials(chatId, messageId) {
+        let workspace = null;
+        if (typeof getWorkspaceOverview === "function") {
+            workspace = await getWorkspaceOverview();
+        } else if (typeof getWorkspaceStyles === "function") {
+            workspace = { styles: await getWorkspaceStyles() };
+        }
+        const counts = workspace && workspace.counts ? workspace.counts : {};
+        const materials = workspace && Array.isArray(workspace.materials) ? workspace.materials : [];
+        const training = workspace && Array.isArray(workspace.training) ? workspace.training : [];
+        const recent = materials.slice(0, 6).map(item => "• " + String(item.name || "Файл") + " — " + formatBytes(item.size));
+        const text = "🗂 МАТЕРИАЛЫ\n\n" +
+            "Исходники: " + (counts.materials ?? materials.length) + "\n" +
+            "Примеры для обучения стилю: " + (counts.training ?? training.length) + "\n" +
+            "Сохранённые стили: " + (counts.styles ?? (workspace && workspace.styles ? workspace.styles.length : 0)) + "\n" +
+            "Проекты: " + (counts.projects ?? "—") + "\n\n" +
+            (recent.length ? "Последние добавленные файлы:\n" + recent.join("\n") : "Папка Materials пока пуста.") +
+            "\n\nЗагрузка и анализ примеров доступны в веб-интерфейсе рабочего пространства.";
+        if (messageId) await editMessage(chatId, messageId, text, createBackKeyboard());
+        else await sendMessage(chatId, text, { reply_markup: createBackKeyboard() });
+    }
+
+    async function showStatus(chatId, messageId) {
+        const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
+        const projects = listProjects(50);
+        const active = projects.filter(project => !["approved", "rejected"].includes(project.reviewStatus) &&
+            ["created", "processing", "rendered", "revision_requested"].includes(project.status));
+        const text = "⚙️ СОСТОЯНИЕ СИСТЕМЫ\n\n" +
+            "Telegram: подключён\n" +
+            "Рабочее пространство: доступно\n" +
+            "Сохранённые стили: " + styles.length + "\n" +
+            "Всего проектов: " + projects.length + "\n" +
+            "Требуют внимания: " + active.length + "\n" +
+            "ИИ-анализ: " + (process.env.GROQ_API_KEY ? "подключён" : "локальный режим") + "\n\n" +
+            "Если исходники добавлены, можно запускать новый монтаж.";
+        if (messageId) await editMessage(chatId, messageId, text, createBackKeyboard());
+        else await sendMessage(chatId, text, { reply_markup: createBackKeyboard() });
+    }
+
+    async function showStylePicker(chatId, messageId) {
+        const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
+        const rows = (styles || []).slice(0, 8).map(style => [{
+            text: "🎨 " + String(style.name || "Без названия").slice(0, 46),
             callback_data: "workflow:run:" + style.id
         }]);
-        keyboard.unshift([{ text: "Без сохранённого стиля", callback_data: "workflow:run:default" }]);
-        await sendMessage(chatId, "Выбери стиль монтажа. Исходники будут взяты из папки Materials.\n\n" +
-            (styles.length ? "Сохранённых стилей: " + styles.length : "Пока нет сохранённых стилей — можно начать со стандартного."),
-            { reply_markup: { inline_keyboard: keyboard } });
+        rows.unshift([{ text: "✨ Стандартный стиль", callback_data: "workflow:run:default" }]);
+        rows.push([{ text: "← Назад", callback_data: "panel:home" }]);
+        const text = "🎬 СОЗДАНИЕ РОЛИКА\n\n" +
+            "Исходники будут взяты из папки Materials.\n\n" +
+            (styles.length ? "Выберите стиль оформления:" : "Сохранённых стилей пока нет — начнём со стандартного.");
+        if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: rows });
+        else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: rows } });
     }
 
-    async function updateWorkflowMessage(chatId, projectId, text) {
-        const key = projectId;
-        const current = renderStatusMessages.get(key);
-        if (!current) {
-            const message = await sendMessage(chatId, "🎬 DAZX — автоматический монтаж\n" + text);
-            renderStatusMessages.set(key, { chatId: String(chatId), messageId: message.message_id, text });
+    function workflowText(state) {
+        const frame = SPINNER[state.frame % SPINNER.length];
+        const percent = Number.isFinite(Number(state.progress)) ? Math.max(0, Math.min(100, Number(state.progress))) : null;
+        return frame + " СОЗДАЮ ВАШ РОЛИК\n\n" +
+            String(state.stage || "Подготавливаю материалы…") +
+            (percent === null ? "" : "\n\n" + progressBar(percent) + " " + Math.round(percent) + "%") +
+            "\n\nМожно не закрывать чат — я сообщу, когда видео будет готово.";
+    }
+
+    async function updateWorkflowMessage(chatId, projectId, stage, progress) {
+        let state = workflowMessages.get(projectId);
+        if (!state) {
+            const initial = { stage, progress, frame: 0 };
+            const message = await sendMessage(chatId, workflowText(initial));
+            state = { chatId: String(chatId), messageId: message.message_id, ...initial };
+            workflowMessages.set(projectId, state);
+            state.timer = setInterval(() => {
+                if (stopped || state.finished) return;
+                state.frame = (state.frame + 1) % SPINNER.length;
+                editMessage(state.chatId, state.messageId, workflowText(state)).catch(error =>
+                    logger.error("[Telegram] Не удалось обновить анимацию:", error.message)
+                );
+            }, 1600);
+            if (typeof state.timer.unref === "function") state.timer.unref();
             return;
         }
-        if (current.text === text) return;
-        try {
-            await call("editMessageText", { chat_id: current.chatId, message_id: current.messageId, text: "🎬 DAZX — автоматический монтаж\n" + text, disable_web_page_preview: true });
-            current.text = text;
-        } catch (error) {
-            if (!String(error.message).includes("message is not modified")) logger.error("[Telegram] Не удалось обновить статус автосборки:", error.message);
-        }
+        state.stage = stage;
+        if (progress !== undefined) state.progress = progress;
+        state.frame = (state.frame + 1) % SPINNER.length;
+        await editMessage(state.chatId, state.messageId, workflowText(state));
+    }
+
+    function finishWorkflowMessage(projectId, stage, success = true) {
+        const state = workflowMessages.get(projectId);
+        if (!state) return;
+        state.finished = true;
+        if (state.timer) clearInterval(state.timer);
+        const text = (success ? "✓ РОЛИК ГОТОВ" : "⚠ НЕ УДАЛОСЬ СОЗДАТЬ РОЛИК") +
+            "\n\n" + String(stage || (success ? "Готовый файл отправлен в чат." : "Проверьте настройки и попробуйте ещё раз."));
+        editMessage(state.chatId, state.messageId, text).catch(error =>
+            logger.error("[Telegram] Не удалось завершить сообщение:", error.message)
+        );
     }
 
     async function startAutomaticWorkflow(chatId, styleId) {
-        if (typeof createWorkspaceProject !== "function" || typeof runAutomaticWorkflow !== "function") {
-            await sendMessage(chatId, "Автоматический конвейер пока не подключён к серверу. Обновите DAZX.");
+        if (activeWorkflows.has(String(chatId))) {
+            await sendMessage(chatId, "У вас уже выполняется монтаж. Дождитесь результата — я обновляю статус автоматически.");
             return;
         }
-        const project = await createWorkspaceProject(styleId === "default" ? null : styleId);
-        const projectId = project.id;
-        await updateWorkflowMessage(chatId, projectId, "Проект создан. Подготавливаю материалы…");
-        runAutomaticWorkflow(projectId, text => updateWorkflowMessage(chatId, projectId, text))
-            .then(async result => {
-                await updateWorkflowMessage(chatId, projectId, "Монтаж готов. Отправляю видео сюда…");
-                const sent = await notifyRenderCompleted(projectId, result);
-                if (typeof onTelegramDelivery === "function") await onTelegramDelivery(projectId, sent);
-                if (!sent) await updateWorkflowMessage(chatId, projectId, "Рендер завершён, но отправка видео не удалась. Проверьте лимит Telegram и настройки бота.");
-            })
-            .catch(async error => {
-                logger.error("[Telegram] Ошибка автоматического монтажа:", error.message);
-                if (typeof onTelegramDelivery === "function") await onTelegramDelivery(projectId, false, error.message);
-                await updateWorkflowMessage(chatId, projectId, "❌ Не удалось завершить монтаж.\n" + String(error.message || "Неизвестная ошибка"));
-            });
+        if (typeof createWorkspaceProject !== "function" || typeof runAutomaticWorkflow !== "function") {
+            await sendMessage(chatId, "Автоматическое создание ролика пока недоступно. Проверьте настройки приложения.");
+            return;
+        }
+        activeWorkflows.add(String(chatId));
+        let projectId = null;
+        try {
+            const project = await createWorkspaceProject(styleId === "default" ? null : styleId);
+            projectId = project.id;
+            await updateWorkflowMessage(chatId, projectId, "Проект создан. Проверяю исходники…", 2);
+            const result = await runAutomaticWorkflow(projectId, (stage, progress) =>
+                updateWorkflowMessage(chatId, projectId, stage, progress)
+            );
+            await updateWorkflowMessage(chatId, projectId, "Монтаж завершён. Отправляю видео в чат…", 100);
+            const sent = await notifyRenderCompleted(projectId, result);
+            if (typeof onTelegramDelivery === "function") await onTelegramDelivery(projectId, sent);
+            finishWorkflowMessage(projectId, sent
+                ? "Готовый ролик отправлен ниже. Проверьте его и выберите действие."
+                : "Рендер завершён, но отправить видео не удалось. Проверьте размер файла и настройки Telegram.", sent);
+        } catch (error) {
+            logger.error("[Telegram] Ошибка автоматического монтажа:", error.message);
+            if (projectId && typeof onTelegramDelivery === "function") {
+                try { await onTelegramDelivery(projectId, false, error.message); } catch (_) {}
+            }
+            if (projectId) finishWorkflowMessage(projectId, String(error.message || "Неизвестная ошибка"), false);
+            else await sendMessage(chatId, "Не удалось начать монтаж: " + String(error.message || "Проверьте исходники в Materials."));
+        } finally {
+            activeWorkflows.delete(String(chatId));
+        }
     }
 
     async function sendHelp(chatId) {
+        await showHelp(chatId);
+    }
+
+    async function handleRevisionText(chatId, text) {
+        const projectId = awaitingRevision.get(String(chatId));
+        if (!projectId) return false;
+        awaitingRevision.delete(String(chatId));
+        if (!isValidProjectId(projectId)) {
+            await sendMessage(chatId, "Не удалось определить проект. Откройте список проектов и повторите действие.");
+            return true;
+        }
+        const projectPath = path.join(projectsDir, projectId);
+        const project = readProject(projectPath);
+        if (!project) {
+            await sendMessage(chatId, "Проект не найден. Откройте список проектов.");
+            return true;
+        }
+        const review = readReview(projectPath);
+        const note = text.slice(0, 1500);
+        review.status = "revision_requested";
+        review.revisionNote = note;
+        review.updatedAt = new Date().toISOString();
+        review.history.push({ action: "revision_requested", note, at: review.updatedAt, chatId: String(chatId) });
+        writeReview(projectPath, review);
+        updateProjectStatus(projectPath, { status: "revision_requested", revisionRequestedAt: review.updatedAt });
+        const styleFeedbackSaved = typeof learnFromRevision === "function"
+            ? await learnFromRevision(project, note)
+            : false;
         await sendMessage(chatId,
-            "DAZX Video Factory\n\n" +
-            "/start — подключение\n" +
-            "/help — помощь\n" +
-            "/projects — последние проекты\n" +
-            "/status — состояние бота\n" +
-            "/menu — главное меню\n\n" +
-            "Запускай автоматический монтаж прямо отсюда. Под готовым видео появятся кнопки согласования."
-        );
+            "↻ Комментарий сохранён.\n\n" + note + "\n\n" +
+            (styleFeedbackSaved
+                ? "Я добавил эту правку в выбранный стиль. Она будет учитываться при создании следующих роликов."
+                : "Комментарий сохранён в истории проекта."));
+        return true;
     }
 
     async function handleText(message) {
         if (!message || !message.chat) return;
         const chatId = message.chat.id;
         const text = String(message.text || "").trim();
-
         if (text === "/start" || text.startsWith("/start ")) {
-            if (!isAuthorized(chatId)) {
-                await showSetupInstructions(chatId);
-                return;
-            }
-            await sendMessage(chatId, "DAZX на связи! Рабочее пространство готово.");
-            await sendMainMenu(chatId);
-            await sendHelp(chatId);
+            if (!isAuthorized(chatId)) return showSetupInstructions(chatId);
+            await showHome(chatId);
             return;
         }
-
         if (!isAuthorized(chatId)) {
-            if (!allowedChatIds.size) {
-                await showSetupInstructions(chatId);
-            }
+            if (!allowedChatIds.size) await showSetupInstructions(chatId);
             return;
         }
-
-        if (awaitingRevision.has(String(chatId)) && text && !text.startsWith("/")) {
-            awaitingRevision.delete(String(chatId));
-            const pendingFile = path.join(projectsDir, ".telegram-pending-revision.json");
-            let pending = null;
-            try { pending = JSON.parse(fs.readFileSync(pendingFile, "utf8")); } catch (_) {}
-            if (!pending || !isValidProjectId(pending.projectId)) {
-                await sendMessage(chatId, "Не нашёл проект, для которого запрашивалась доработка. Откройте /projects.");
-                return;
-            }
-            const projectPath = path.join(projectsDir, pending.projectId);
-            const review = readReview(projectPath);
-            const note = text.slice(0, 1500);
-            review.status = "revision_requested";
-            review.revisionNote = note;
-            review.updatedAt = new Date().toISOString();
-            review.history.push({ action: "revision_requested", note, at: review.updatedAt, chatId: String(chatId) });
-            writeReview(projectPath, review);
-            updateProjectStatus(projectPath, { status: "revision_requested", revisionRequestedAt: review.updatedAt });
-            const project = readProject(projectPath);
-            const styleFeedbackSaved = typeof learnFromRevision === "function" ? await learnFromRevision(project, note) : false;
-            fs.rmSync(pendingFile, { force: true });
-            await sendMessage(chatId, "Запрос на доработку сохранён для проекта. Комментарий:\n" + note +
-                "\n\n" + (styleFeedbackSaved ? "Я добавил эту правку в память выбранного стиля для следующих роликов." : "Комментарий сохранён. Для этого проекта профиль стиля не был привязан."));
-            return;
-        }
-
+        if (text && !text.startsWith("/") && await handleRevisionText(chatId, text)) return;
         if (text === "/help") return sendHelp(chatId);
-        if (text === "/projects") return sendProjects(chatId);
-        if (text === "/menu") return sendMainMenu(chatId);
-        if (text === "/status") {
-            await sendMessage(chatId, "Бот DAZX работает. Разрешённый чат подключён. Ожидаю готовые ролики.");
-            return;
-        }
-        if (text.startsWith("/")) {
-            await sendMessage(chatId, "Не знаю такую команду. Используйте /help.");
-        }
+        if (text === "/projects") return showProjects(chatId);
+        if (text === "/menu" || text === "/start") return showHome(chatId);
+        if (text === "/status") return showStatus(chatId);
+        if (text.startsWith("/")) await sendMessage(chatId, "Неизвестная команда. Откройте /help.");
     }
 
-    async function handleCallback(query) {
-        if (!query || !query.message || !query.message.chat) return;
-        const chatId = query.message.chat.id;
-        const workflowData = String(query.data || "");
-        if (!isAuthorized(chatId)) {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Нет доступа." });
-            return;
-        }
-        if (workflowData === "workflow:start") {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Выбираем стиль" });
-            await sendStylePicker(chatId);
-            return;
-        }
-        if (workflowData === "workflow:styles") {
-            const styles = typeof getWorkspaceStyles === "function" ? await getWorkspaceStyles() : [];
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Стили загружены" });
-            await sendMessage(chatId, styles.length ? "Сохранённые стили:\n\n" + styles.map((style, index) => (index + 1) + ". " + style.name + "\n" + (style.description || "")).join("\n\n") : "Пока нет стилей. Добавь примеры CapCut на странице /workspace и запусти анализ.");
-            return;
-        }
-        if (workflowData === "workflow:projects") {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Открываю проекты" });
-            await sendProjects(chatId);
-            return;
-        }
-        const workflowMatch = workflowData.match(/^workflow:run:(default|[a-f0-9-]{36})$/i);
-        if (workflowMatch) {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Запускаю монтаж…" });
-            try { await startAutomaticWorkflow(chatId, workflowMatch[1]); }
-            catch (error) { await sendMessage(chatId, "Не удалось запустить монтаж: " + String(error.message || "неизвестная ошибка")); }
-            return;
-        }
-        const data = workflowData;
-        const match = data.match(/^review:(approve|revise|reject):([a-f0-9-]{36})$/i);
-        if (!match) {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Неизвестное действие." });
-            return;
-        }
-        if (!isAuthorized(chatId)) {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Нет доступа." });
-            return;
-        }
-
+    async function handleReviewCallback(query, match) {
         const [, action, projectId] = match;
+        const chatId = query.message.chat.id;
         const projectPath = path.join(projectsDir, projectId);
         const project = readProject(projectPath);
         if (!project) {
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Проект не найден." });
+            await answerCallback(query, "Проект не найден.");
             return;
         }
-
         const review = readReview(projectPath);
         const now = new Date().toISOString();
-
         if (action === "revise") {
-            const pendingFile = path.join(projectsDir, ".telegram-pending-revision.json");
-            fs.writeFileSync(pendingFile, JSON.stringify({ projectId, chatId: String(chatId), createdAt: now }, null, 2), "utf8");
-            awaitingRevision.add(String(chatId));
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Жду комментарий." });
-            await sendMessage(chatId, "Что нужно исправить в проекте «" + (project.name || "Без названия") + "»? Напишите одним сообщением.");
+            awaitingRevision.set(String(chatId), projectId);
+            await answerCallback(query, "Жду ваш комментарий.");
+            await sendMessage(chatId,
+                "↻ ЧТО НУЖНО ИСПРАВИТЬ?\n\n" +
+                "Напишите одним сообщением, что изменить в ролике. Например: «Ускорь начало, убери второй кадр и сделай музыку тише».\n\n" +
+                "Чтобы отменить ввод, отправьте /menu.");
             return;
         }
-
         if (action === "approve") {
             review.status = "approved";
             review.revisionNote = null;
             review.history.push({ action: "approved", at: now, chatId: String(chatId) });
             writeReview(projectPath, { ...review, updatedAt: now });
             updateProjectStatus(projectPath, { status: "approved", approvedAt: now });
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Ролик одобрен!" });
-            await sendMessage(chatId, "Проект «" + (project.name || "Без названия") + "» одобрен.");
-        } else {
-            review.status = "rejected";
-            review.history.push({ action: "rejected", at: now, chatId: String(chatId) });
-            writeReview(projectPath, { ...review, updatedAt: now });
-            updateProjectStatus(projectPath, { status: "rejected", rejectedAt: now });
-            await call("answerCallbackQuery", { callback_query_id: query.id, text: "Ролик отклонён." });
-            await sendMessage(chatId, "Проект «" + (project.name || "Без названия") + "» отклонён.");
+            await answerCallback(query, "Ролик одобрен!");
+            await sendMessage(chatId, "✓ Проект «" + (project.name || "Без названия") + "» одобрен. Отлично!");
+            return;
         }
+        review.status = "rejected";
+        review.history.push({ action: "rejected", at: now, chatId: String(chatId) });
+        writeReview(projectPath, { ...review, updatedAt: now });
+        updateProjectStatus(projectPath, { status: "rejected", rejectedAt: now });
+        await answerCallback(query, "Ролик отклонён.");
+        await sendMessage(chatId, "Проект «" + (project.name || "Без названия") + "» отклонён.");
+    }
+
+    async function handleCallback(query) {
+        if (!query || !query.message || !query.message.chat) return;
+        const chatId = query.message.chat.id;
+        const data = String(query.data || "");
+        if (!isAuthorized(chatId)) {
+            await answerCallback(query, "Нет доступа.");
+            return;
+        }
+
+        const reviewMatch = data.match(/^review:(approve|revise|reject):([a-f0-9-]{36})$/i);
+        if (reviewMatch) return handleReviewCallback(query, reviewMatch);
+
+        await answerCallback(query);
+        const messageId = query.message.message_id;
+        if (data === "panel:home") return showHome(chatId, messageId);
+        if (data === "panel:create" || data === "workflow:start") return showStylePicker(chatId, messageId);
+        if (data === "panel:projects" || data === "workflow:projects") return showProjects(chatId, messageId);
+        if (data === "panel:styles" || data === "workflow:styles") return showStyles(chatId, messageId);
+        if (data === "panel:materials") return showMaterials(chatId, messageId);
+        if (data === "panel:status") return showStatus(chatId, messageId);
+        if (data === "panel:help") return showHelp(chatId, messageId);
+
+        const projectMatch = data.match(/^panel:project:([a-f0-9-]{36})$/i);
+        if (projectMatch) return showProject(chatId, projectMatch[1], messageId);
+        const styleMatch = data.match(/^panel:style:([a-f0-9-]{36})$/i);
+        if (styleMatch) return showStyle(chatId, styleMatch[1], messageId);
+        const workflowMatch = data.match(/^workflow:run:(default|[a-f0-9-]{36})$/i);
+        if (workflowMatch) {
+            try {
+                await startAutomaticWorkflow(chatId, workflowMatch[1]);
+            } catch (error) {
+                await sendMessage(chatId, "Не удалось запустить создание ролика: " + String(error.message || "Неизвестная ошибка"));
+            }
+            return;
+        }
+        await sendMessage(chatId, "Неизвестное действие. Откройте /start, чтобы вернуться в панель.");
     }
 
     async function handleUpdate(update) {
         if (update.message) await handleText(update.message);
         if (update.callback_query) await handleCallback(update.callback_query);
+    }
+
+    async function updateRenderStatusMessage(projectId, text) {
+        if (!allowedChatIds.size || !isValidProjectId(projectId)) return;
+        const chatId = allowedChatIds.values().next().value;
+        const current = renderStatusMessages.get(projectId);
+        if (!current) {
+            const message = await sendMessage(chatId, text);
+            renderStatusMessages.set(projectId, { chatId: String(chatId), messageId: message.message_id, text });
+            return;
+        }
+        if (current.text === text) return;
+        try {
+            await editMessage(current.chatId, current.messageId, text);
+            current.text = text;
+        } catch (error) {
+            logger.error("[Telegram] Не удалось обновить статус экспорта:", error.message);
+        }
+    }
+
+    let statusScanRunning = false;
+    async function scanRenderStatuses() {
+        if (statusScanRunning || stopped || !allowedChatIds.size) return;
+        statusScanRunning = true;
+        try {
+            const entries = fs.readdirSync(projectsDir, { withFileTypes: true })
+                .filter(entry => entry.isDirectory() && isValidProjectId(entry.name));
+            for (const entry of entries) {
+                const projectId = entry.name;
+                const projectPath = path.join(projectsDir, projectId);
+                const statusPath = path.join(projectPath, "analysis", "render-status.json");
+                if (!fs.existsSync(statusPath)) continue;
+                let status;
+                try { status = JSON.parse(fs.readFileSync(statusPath, "utf8")); } catch (_) { continue; }
+                const project = readProject(projectPath);
+                const projectName = project && project.name ? project.name : "Без названия";
+                if (status.status === "processing") {
+                    const progress = Math.max(0, Math.min(99, Number(status.progress) || 0));
+                    const stage = String(status.message || "Подготавливаю видео…");
+                    await updateRenderStatusMessage(projectId,
+                        "◌ ЭКСПОРТ ВИДЕО\nПроект: " + projectName + "\n\n" + stage +
+                        "\n\n" + progressBar(progress) + " " + progress + "%");
+                } else if (status.status === "error") {
+                    await updateRenderStatusMessage(projectId,
+                        "⚠ ОШИБКА ЭКСПОРТА\nПроект: " + projectName + "\n\n" +
+                        String(status.message || "Не удалось собрать видео"));
+                } else if (status.status === "completed" && !status.telegramStatus) {
+                    await updateRenderStatusMessage(projectId,
+                        "✓ ЭКСПОРТ ЗАВЕРШЁН\nПроект: " + projectName + "\n\nПодготавливаю файл к отправке…");
+                }
+            }
+        } catch (error) {
+            logger.error("[Telegram] Ошибка отслеживания статуса экспорта:", error.message);
+        } finally {
+            statusScanRunning = false;
+        }
+    }
+
+    const renderStatusTimer = setInterval(() => {
+        scanRenderStatuses().catch(error =>
+            logger.error("[Telegram] Ошибка проверки статусов:", error.message)
+        );
+    }, 1400);
+    if (typeof renderStatusTimer.unref === "function") renderStatusTimer.unref();
+
+    async function notifyRenderCompleted(projectId, status) {
+        if (!allowedChatIds.size || !isValidProjectId(projectId)) return false;
+        const projectPath = path.join(projectsDir, projectId);
+        const project = readProject(projectPath);
+        if (!project || !status || status.status !== "completed" || !status.filename ||
+            path.basename(status.filename) !== status.filename) return false;
+        const outputPath = path.join(projectPath, "renders", status.filename);
+        if (!fs.existsSync(outputPath)) {
+            logger.warn("[Telegram] Не найден готовый файл:", outputPath);
+            return false;
+        }
+
+        const chatId = allowedChatIds.values().next().value;
+        const stat = fs.statSync(outputPath);
+        const caption = "🎬 ГОТОВЫЙ РОЛИК\n" +
+            "Проект: " + (project.name || "Без названия") +
+            "\nДлительность: " + Number(status.duration || 0).toFixed(1) + " сек." +
+            "\nРазмер: " + formatBytes(stat.size) +
+            "\n\nПосмотрите результат и выберите действие.";
+        const keyboard = createReviewKeyboard(projectId);
+
+        if (stat.size > MAX_VIDEO_BYTES) {
+            await updateRenderStatusMessage(projectId,
+                "⚠ ВИДЕО СОБРАНО\n\nФайл превышает лимит Telegram для отправки ботом. Откройте веб-приложение на компьютере, чтобы скачать ролик.");
+            await sendMessage(chatId,
+                caption + "\n\nФайл слишком большой для отправки в Telegram. Скачайте его в веб-приложении.",
+                { reply_markup: keyboard });
+            return false;
+        }
+
+        const bytes = fs.readFileSync(outputPath);
+        const form = new FormData();
+        form.append("chat_id", String(chatId));
+        form.append("caption", caption);
+        form.append("supports_streaming", "true");
+        form.append("reply_markup", JSON.stringify(keyboard));
+        form.append("video", new Blob([bytes], { type: "video/mp4" }), path.basename(outputPath));
+        const response = await fetch(TELEGRAM_API + "/bot" + token + "/sendVideo", {
+            method: "POST",
+            body: form
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.description || "Не удалось отправить видео в Telegram.");
+        await updateRenderStatusMessage(projectId,
+            "✓ ВИДЕО ОТПРАВЛЕНО\n\nГотовый ролик уже в чате. Проверьте его и выберите действие под видео.");
+        return true;
     }
 
     async function poll() {
@@ -420,159 +745,6 @@ function createTelegramBot(options = {}) {
         }
     }
 
-    const renderStatusMessages = new Map();
-    let statusScanRunning = false;
-
-    async function updateRenderStatusMessage(projectId, text) {
-        if (!allowedChatIds.size || !isValidProjectId(projectId)) return;
-        const chatId = allowedChatIds.values().next().value;
-        const current = renderStatusMessages.get(projectId);
-
-        if (!current) {
-            const message = await sendMessage(chatId, text);
-            renderStatusMessages.set(projectId, {
-                chatId: String(chatId),
-                messageId: message.message_id,
-                text
-            });
-            return;
-        }
-
-        if (current.text === text) return;
-        try {
-            await call("editMessageText", {
-                chat_id: current.chatId,
-                message_id: current.messageId,
-                text,
-                disable_web_page_preview: true
-            });
-            current.text = text;
-        } catch (error) {
-            // Telegram отвечает ошибкой, если текст фактически не изменился.
-            if (!String(error.message).includes("message is not modified")) {
-                logger.error("[Telegram] Не удалось обновить статус экспорта:", error.message);
-            }
-        }
-    }
-
-    async function scanRenderStatuses() {
-        if (statusScanRunning || stopped || !allowedChatIds.size) return;
-        statusScanRunning = true;
-        try {
-            const entries = fs.readdirSync(projectsDir, { withFileTypes: true })
-                .filter(entry => entry.isDirectory() && isValidProjectId(entry.name));
-
-            for (const entry of entries) {
-                const projectId = entry.name;
-                const projectPath = path.join(projectsDir, projectId);
-                const statusPath = path.join(projectPath, "analysis", "render-status.json");
-                if (!fs.existsSync(statusPath)) continue;
-
-                let status;
-                try {
-                    status = JSON.parse(fs.readFileSync(statusPath, "utf8"));
-                } catch (_) {
-                    continue;
-                }
-
-                const project = readProject(projectPath);
-                const projectName = project && project.name ? project.name : "Без названия";
-
-                if (status.status === "processing") {
-                    const progress = Math.max(0, Math.min(99, Number(status.progress) || 0));
-                    const stage = String(status.message || "Подготавливаю видео…");
-                    const text = "🎬 DAZX — экспорт видео\nПроект: " + projectName +
-                        "\n\n" + stage + "\nПрогресс: " + progress + "%";
-                    await updateRenderStatusMessage(projectId, text);
-                } else if (status.status === "error") {
-                    await updateRenderStatusMessage(projectId,
-                        "❌ DAZX — ошибка экспорта\nПроект: " + projectName +
-                        "\n\n" + String(status.message || "Не удалось собрать видео"));
-                } else if (status.status === "completed" && !status.telegramStatus) {
-                    await updateRenderStatusMessage(projectId,
-                        "✅ DAZX — экспорт завершён\nПроект: " + projectName +
-                        "\n\nПодготавливаю готовый файл к отправке в Telegram…");
-                }
-            }
-        } catch (error) {
-            logger.error("[Telegram] Ошибка отслеживания статуса экспорта:", error.message);
-        } finally {
-            statusScanRunning = false;
-        }
-    }
-
-    const renderStatusTimer = setInterval(() => {
-        scanRenderStatuses().catch(error =>
-            logger.error("[Telegram] Ошибка проверки статусов:", error.message)
-        );
-    }, 1200);
-    if (typeof renderStatusTimer.unref === "function") renderStatusTimer.unref();
-
-    async function notifyRenderCompleted(projectId, status) {
-        if (!allowedChatIds.size) {
-            logger.warn("[Telegram] Ролик готов, но TELEGRAM_CHAT_ID не настроен.");
-            return false;
-        }
-        if (!isValidProjectId(projectId)) return false;
-        const projectPath = path.join(projectsDir, projectId);
-        const project = readProject(projectPath);
-        if (!project || !status || status.status !== "completed" || !status.filename ||
-            path.basename(status.filename) !== status.filename) return false;
-
-        const outputPath = path.join(projectPath, "renders", status.filename);
-        if (!fs.existsSync(outputPath)) {
-            logger.warn("[Telegram] Не найден готовый файл:", outputPath);
-            return false;
-        }
-
-        const caption = "Готов ролик: " + (project.name || "Без названия") +
-            "\nДлительность: " + Number(status.duration || 0).toFixed(1) + " сек." +
-            "\nРазмер: " + formatBytes(status.size) +
-            "\n\nПроверьте результат и выберите действие.";
-        const keyboard = createReviewKeyboard(projectId);
-        const stat = fs.statSync(outputPath);
-
-        await updateRenderStatusMessage(projectId,
-            "📤 DAZX — отправляю готовое видео в Telegram…\nПроект: " + (project.name || "Без названия") +
-            "\nРазмер файла: " + formatBytes(stat.size));
-
-        if (stat.size > MAX_VIDEO_BYTES) {
-            await updateRenderStatusMessage(projectId,
-                "⚠️ DAZX — видео собрано, но файл превышает лимит отправки Telegram-ботом. Откройте DAZX на компьютере, чтобы скачать ролик.");
-            await sendMessage(allowedChatIds.values().next().value,
-                caption + "\n\nФайл больше лимита Telegram для отправки ботом. Откройте DAZX на компьютере, чтобы посмотреть результат.",
-                { reply_markup: keyboard });
-            return false;
-        }
-
-        const bytes = fs.readFileSync(outputPath);
-        const form = new FormData();
-        form.append("chat_id", allowedChatIds.values().next().value);
-        form.append("caption", caption);
-        form.append("supports_streaming", "true");
-        form.append("reply_markup", JSON.stringify(keyboard));
-        form.append("video", new Blob([bytes], { type: "video/mp4" }), path.basename(outputPath));
-        try {
-            const response = await fetch(TELEGRAM_API + "/bot" + token + "/sendVideo", {
-                method: "POST",
-                body: form
-            });
-            const result = await response.json();
-            if (!response.ok || !result.ok) {
-                throw new Error(result.description || "Не удалось отправить видео в Telegram.");
-            }
-            await updateRenderStatusMessage(projectId,
-                "✅ DAZX — видео успешно отправлено!\nПроект: " + (project.name || "Без названия") +
-                "\n\nВыбери действие под отправленным видео: одобрить, отправить на доработку или отклонить.");
-            return true;
-        } catch (error) {
-            await updateRenderStatusMessage(projectId,
-                "❌ DAZX — не удалось отправить видео в Telegram\nПроект: " + (project.name || "Без названия") +
-                "\n\nПричина: " + String(error.message || "неизвестная ошибка"));
-            throw error;
-        }
-    }
-
     async function start() {
         try {
             await call("deleteWebhook", { drop_pending_updates: false });
@@ -591,6 +763,11 @@ function createTelegramBot(options = {}) {
         stop() {
             stopped = true;
             clearInterval(renderStatusTimer);
+            for (const state of workflowMessages.values()) {
+                state.finished = true;
+                if (state.timer) clearInterval(state.timer);
+            }
+            if (pollingPromise) return pollingPromise.catch(() => {});
         }
     };
 }
@@ -602,5 +779,8 @@ module.exports = {
     readReview,
     writeReview,
     createReviewKeyboard,
+    createMainKeyboard,
+    progressBar,
+    statusLabel,
     formatBytes
 };
