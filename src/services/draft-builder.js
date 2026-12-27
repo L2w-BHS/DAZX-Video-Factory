@@ -176,6 +176,21 @@ function buildDraft(projectPath, projectId) {
         ...item,
         order: index + 1
     }));
+    const defaultTransition = projectStyle?.analysis?.defaultTransition;
+    if (defaultTransition && ["fade", "dissolve", "wipeleft", "slideright", "smoothleft", "fadeblack"].includes(defaultTransition.name)) {
+        for (let index = 0; index < timeline.length - 1; index += 1) {
+            const currentDuration = Number(timeline[index].endTime) - Number(timeline[index].startTime);
+            const nextDuration = Number(timeline[index + 1].endTime) - Number(timeline[index + 1].startTime);
+            const duration = Math.min(
+                Math.max(0.3, Math.min(1.2, Number(defaultTransition.duration) || 0.6)),
+                currentDuration - 0.05,
+                nextDuration - 0.05
+            );
+            if (duration >= 0.3) {
+                timeline[index].transitionAfter = { name: defaultTransition.name, duration: Number(duration.toFixed(2)) };
+            }
+        }
+    }
 
     const draft = {
         projectId,
