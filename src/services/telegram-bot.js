@@ -74,7 +74,7 @@ function formatBytes(bytes) {
 function progressBar(value, size = BAR_SIZE, frame = 0) {
     const progress = Math.max(0, Math.min(100, Number(value) || 0));
     const filled = Math.round(progress / 100 * size);
-    const cells = Array.from({ length: size }, (_, index) => index < filled ? "▰" : "░");
+    const cells = Array.from({ length: size }, (_, index) => index < filled ? "▓" : "░");
     if (filled < size && progress > 0) cells[Math.min(size - 1, filled)] = ["◆", "◇", "◈", "◇"][frame % 4];
     return cells.join("");
 }
