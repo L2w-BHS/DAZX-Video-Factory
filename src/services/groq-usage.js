@@ -1,6 +1,27 @@
 const fs = require("fs");
 const path = require("path");
 
+const outputReservations = new Map();
+
+async function waitForOutputBudget(model, requestedTokens) {
+    const key = String(model || "default");
+    const budget = Math.max(300, Math.min(950, Number(process.env.GROQ_OUTPUT_TOKENS_PER_MINUTE) || 850));
+    const tokens = Math.max(1, Math.min(budget, Number(requestedTokens) || 200));
+    while (true) {
+        const now = Date.now();
+        const active = (outputReservations.get(key) || []).filter(item => now - item.at < 60000);
+        const used = active.reduce((sum, item) => sum + item.tokens, 0);
+        if (used + tokens <= budget) {
+            active.push({ at: now, tokens });
+            outputReservations.set(key, active);
+            return;
+        }
+        const oldest = active[0];
+        const waitMs = oldest ? Math.max(250, oldest.at + 60000 - now + 100) : 1000;
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+    }
+}
+
 function usageFile(storageDir) {
     return path.join(storageDir, "groq-usage.json");
 }
@@ -82,4 +103,4 @@ function getGroqUsage(storageDir) {
     };
 }
 
-module.exports = { recordGroqResponse, recordGroqError, getGroqUsage };
+module.exports = { recordGroqResponse, recordGroqError, getGroqUsage, waitForOutputBudget };
