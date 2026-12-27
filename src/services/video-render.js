@@ -285,18 +285,21 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         }
 
         onProgress({ progress: 94, message: musicPath ? "Смешиваем голос и фоновую музыку…" : "Финальная обработка звука…" });
-        const audioFilters = [];
-        if (editor.audio.noiseReduction) audioFilters.push("afftdn=nr=12:nf=-45");
+        const sourceAudioFilters = [];
+        if (editor.audio.noiseReduction) sourceAudioFilters.push("afftdn=nr=12:nf=-45");
         if (editor.audio.voiceEnhance) {
-            audioFilters.push("highpass=f=75", "equalizer=f=250:t=q:w=1:g=-2", "equalizer=f=3200:t=q:w=1:g=2", "acompressor=threshold=-18dB:ratio=2:attack=20:release=250");
+            sourceAudioFilters.push("highpass=f=75", "equalizer=f=250:t=q:w=1:g=-2", "equalizer=f=3200:t=q:w=1:g=2", "acompressor=threshold=-18dB:ratio=2:attack=20:release=250");
         }
-        if (editor.audio.normalize) audioFilters.push("loudnorm=I=-16:TP=-1.5:LRA=11");
-        if (editor.audio.fadeIn && renderedDuration > 0.8) audioFilters.push("afade=t=in:st=0:d=0.8");
-        if (editor.audio.fadeOut && renderedDuration > 1) audioFilters.push("afade=t=out:st=" + Math.max(0, renderedDuration - 1).toFixed(2) + ":d=1");
+        const masterAudioFilters = [];
+        if (editor.audio.normalize) masterAudioFilters.push("loudnorm=I=-16:TP=-1.5:LRA=11");
+        if (editor.audio.fadeIn && renderedDuration > 0.8) masterAudioFilters.push("afade=t=in:st=0:d=0.8");
+        if (editor.audio.fadeOut && renderedDuration > 1) masterAudioFilters.push("afade=t=out:st=" + Math.max(0, renderedDuration - 1).toFixed(2) + ":d=1");
+        const audioFilters = [...sourceAudioFilters, ...masterAudioFilters];
 
         if (musicPath) {
+            const originalChain = ["volume=" + editor.audio.originalVolume, ...sourceAudioFilters].join(",");
             const graph = [
-                "[0:a]volume=" + editor.audio.originalVolume + "[original]",
+                "[0:a]" + originalChain + "[original]",
                 "[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music]"
             ];
             if (editor.audio.ducking) {
@@ -305,7 +308,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             } else {
                 graph.push("[original][music]amix=inputs=2:duration=first:dropout_transition=2[mixed]");
             }
-            graph.push("[mixed]" + (audioFilters.length ? audioFilters.join(",") : "anull") + "[aout]");
+            graph.push("[mixed]" + (masterAudioFilters.length ? masterAudioFilters.join(",") : "anull") + "[aout]");
             await run("ffmpeg", [
                 "-hide_banner", "-loglevel", "error",
                 "-i", joinedPath,
