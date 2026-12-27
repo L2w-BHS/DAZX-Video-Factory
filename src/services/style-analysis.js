@@ -6,6 +6,7 @@ const { execFile } = require("child_process");
 const { promisify } = require("util");
 const { normalizeSettings, DEFAULT_SETTINGS } = require("./prompt-editor");
 const { getClientFolder, getClient } = require("./client-workspaces");
+const { recordGroqResponse, recordGroqError } = require("./groq-usage");
 
 const execFileAsync = promisify(execFile);
 const VISUAL_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".avif"]);
@@ -131,7 +132,9 @@ async function analyzeTrainingStyle(storageDir, workspaceId) {
             signal: AbortSignal.timeout(90000)
         });
         const data = await response.json().catch(() => ({}));
+        recordGroqResponse(storageDir, response, model, data.usage);
         if (!response.ok) {
+            recordGroqError(storageDir, data.error?.message || "Groq HTTP " + response.status, model);
             const error = new Error(data.error?.message || "Groq вернул ошибку HTTP " + response.status);
             error.statusCode = response.status === 429 ? 503 : 502;
             throw error;
