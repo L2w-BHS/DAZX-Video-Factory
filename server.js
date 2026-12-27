@@ -196,6 +196,20 @@ const telegramBot = createTelegramBot({
             saved.templateId = template.id;
             saved.templateName = template.name;
             saved.styleName = template.name;
+            saved.styleProfile = {
+                name: template.name,
+                description: template.description,
+                editingRules: "Применяй монтажный пресет «" + template.name + "»: темп " + template.montage.pace +
+                    ", средняя длина плана " + template.montage.averageShotSeconds + " сек." +
+                    (template.montage.transition ? ", переход " + template.montage.transition.name + " длительностью " + template.montage.transition.duration + " сек." : ", без автоматических переходов."),
+                analysis: {
+                    provider: "Template",
+                    pace: template.montage.pace,
+                    averageShotSeconds: template.montage.averageShotSeconds,
+                    defaultTransition: template.montage.transition
+                },
+                feedback: []
+            };
             fs.writeFileSync(projectFile, JSON.stringify(saved, null, 2), "utf8");
             return { ...project, templateId: template.id, templateName: template.name, styleName: template.name };
         }
