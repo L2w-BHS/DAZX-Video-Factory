@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./groq-usage");
+const { recordGroqResponse, recordGroqError, waitForOutputBudget, waitForInputBudget } = require("./groq-usage");
 
 const DEFAULT_SETTINGS = Object.freeze({
     version: 1,
@@ -90,6 +90,7 @@ async function interpretPrompt(prompt, currentSettings, storageDir = null) {
         throw error;
     }
     const model = String(process.env.GROQ_MODEL || "qwen/qwen3.8-27b").trim();
+    await waitForInputBudget(model, 1500);
     await waitForOutputBudget(model, 450);
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
