@@ -236,17 +236,17 @@ function createTelegramBot(options = {}) {
             try {
                 const quota = await getGroqUsage();
                 if (quota && quota.available && quota.requestsRemainingToday !== null) {
-                    quotaLine = "\\n\\nGroq: осталось запросов сегодня — " + quota.requestsRemainingToday +
+                    quotaLine = "\n\nGroq: осталось запросов сегодня — " + quota.requestsRemainingToday +
                         (quota.requestsLimitToday ? " из " + quota.requestsLimitToday : "");
                 }
             } catch (_) {}
         }
-        const text = "✦ ВИДЕОСТУДИЯ\\n" +
-            "━━━━━━━━━━━━━━━━━━\\n" +
-            "Всё готово к работе. Что будем создавать?\\n\\n" +
-            "▰ Материалы: " + (counts.materials ?? "—") + "\\n" +
-            "▰ Стили: " + (counts.styles ?? "—") + "\\n" +
-            "▰ Проекты: " + (counts.projects ?? listProjects(50).length) + quotaLine + "\\n\\n" +
+        const text = "✦ ВИДЕОСТУДИЯ\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            "Всё готово к работе. Что будем создавать?\n\n" +
+            "▰ Материалы: " + (counts.materials ?? "—") + "\n" +
+            "▰ Стили: " + (counts.styles ?? "—") + "\n" +
+            "▰ Проекты: " + (counts.projects ?? listProjects(50).length) + quotaLine + "\n\n" +
             "Выберите действие ниже.";
         if (messageId) await editMessage(chatId, messageId, text, createMainKeyboard());
         else await sendMessage(chatId, text, { reply_markup: createMainKeyboard() });
@@ -388,31 +388,31 @@ function createTelegramBot(options = {}) {
         const projects = listProjects(50);
         const active = projects.filter(project => !["approved", "rejected"].includes(project.reviewStatus) &&
             ["created", "processing", "rendered", "revision_requested"].includes(project.status));
-        let quotaText = "\\n\\nGroq: нет сохранённых данных о лимитах.";
+        let quotaText = "\n\nGroq: нет сохранённых данных о лимитах.";
         if (typeof getGroqUsage === "function") {
             try {
                 const quota = await getGroqUsage();
                 if (quota && quota.available) {
-                    quotaText = "\\n\\nЛИМИТЫ GROQ (последний ответ API)\\n" +
+                    quotaText = "\n\nЛИМИТЫ GROQ (последний ответ API)\n" +
                         "Запросы на сегодня: " + (quota.requestsRemainingToday ?? "неизвестно") +
-                        (quota.requestsLimitToday ? " / " + quota.requestsLimitToday : "") + "\\n" +
+                        (quota.requestsLimitToday ? " / " + quota.requestsLimitToday : "") + "\n" +
                         "Токены в минутном окне: " + (quota.tokensRemainingThisMinute ?? "неизвестно") +
-                        (quota.tokensLimitThisMinute ? " / " + quota.tokensLimitThisMinute : "") + "\\n" +
+                        (quota.tokensLimitThisMinute ? " / " + quota.tokensLimitThisMinute : "") + "\n" +
                         "Обновлено: " + (quota.updatedAt ? new Date(quota.updatedAt).toLocaleTimeString("ru-RU") : "—") +
-                        (quota.isStale ? " (данные устарели)" : "") + "\\n" +
-                        "Токенов обработано приложением сегодня: " + Number(quota.daily?.tokensObserved || 0) + " (не общий лимит аккаунта).\\n" +
+                        (quota.isStale ? " (данные устарели)" : "") + "\n" +
+                        "Токенов обработано приложением сегодня: " + Number(quota.daily?.tokensObserved || 0) + " (не общий лимит аккаунта).\n" +
                         "Остаток дневных токенов Groq не передаёт в стандартных заголовках API — точное значение смотрите в Console → Limits.";
                 }
             } catch (_) {}
         }
-        const text = "⚙️ СОСТОЯНИЕ СИСТЕМЫ\\n\\n" +
-            "Telegram: подключён\\n" +
-            "Рабочее пространство: доступно\\n" +
-            "Сохранённые стили: " + styles.length + "\\n" +
-            "Всего проектов: " + projects.length + "\\n" +
-            "Требуют внимания: " + active.length + "\\n" +
+        const text = "⚙️ СОСТОЯНИЕ СИСТЕМЫ\n\n" +
+            "Telegram: подключён\n" +
+            "Рабочее пространство: доступно\n" +
+            "Сохранённые стили: " + styles.length + "\n" +
+            "Всего проектов: " + projects.length + "\n" +
+            "Требуют внимания: " + active.length + "\n" +
             "ИИ-анализ: " + (process.env.GROQ_API_KEY ? "подключён" : "локальный режим") +
-            quotaText + "\\n\\n" +
+            quotaText + "\n\n" +
             "Звуковой анализ и обработка выполняются локально через FFmpeg.";
         if (messageId) await editMessage(chatId, messageId, text, createBackKeyboard());
         else await sendMessage(chatId, text, { reply_markup: createBackKeyboard() });
@@ -430,20 +430,20 @@ function createTelegramBot(options = {}) {
                 break;
             } catch (_) {}
         }
-        let text = "🔊 ЗВУКОВАЯ СИСТЕМА\\n\\n";
+        let text = "🔊 ЗВУКОВАЯ СИСТЕМА\n\n";
         if (!report) {
-            text += "Пока нет отчёта анализа звука. Он появится после запуска следующего монтажа.\\n\\n" +
+            text += "Пока нет отчёта анализа звука. Он появится после запуска следующего монтажа.\n\n" +
                 "Система проверяет дорожки, уровни громкости и длинные участки тишины локально, без расхода лимитов Groq.";
         } else {
             const summary = report.summary || {};
-            text += "Последний анализ: " + String(selectedProject.name || "Проект") + "\\n" +
-                "Аудиодорожек: " + (summary.audioTracks || 0) + "\\n" +
-                "Дорожек с длинной тишиной: " + (summary.tracksWithLongSilence || 0) + "\\n" +
-                "Найдено участков тишины: " + (summary.totalSilenceSegments || 0) + "\\n\\n";
+            text += "Последний анализ: " + String(selectedProject.name || "Проект") + "\n" +
+                "Аудиодорожек: " + (summary.audioTracks || 0) + "\n" +
+                "Дорожек с длинной тишиной: " + (summary.tracksWithLongSilence || 0) + "\n" +
+                "Найдено участков тишины: " + (summary.totalSilenceSegments || 0) + "\n\n";
             for (const item of (report.files || []).filter(file => file.status === "analyzed").slice(0, 5)) {
                 text += "• " + String(item.filename).slice(0, 32) +
                     (item.meanVolumeDb !== null ? " · средний уровень " + item.meanVolumeDb + " dB" : "") +
-                    (item.longSilences ? " · тишина: " + item.longSilences : "") + "\\n";
+                    (item.longSilences ? " · тишина: " + item.longSilences : "") + "\n";
             }
         }
         const keyboard = { inline_keyboard: [[{ text: "🎬 Создать ролик", callback_data: "panel:create" }], [{ text: "← В панель управления", callback_data: "panel:home" }]] };
@@ -464,8 +464,8 @@ function createTelegramBot(options = {}) {
         }]));
         if (!rows.length) rows.push([{ text: "✨ Стандартный стиль", callback_data: "workflow:run:default" }]);
         rows.push([{ text: "← Назад", callback_data: "panel:home" }]);
-        const text = "🎬 ВЫБОР МОНТАЖА\\n\\n" +
-            "Сначала выберите готовый шаблон. Он задаёт визуальную подачу и обработку звука.\\n" +
+        const text = "🎬 ВЫБОР МОНТАЖА\n\n" +
+            "Сначала выберите готовый шаблон. Он задаёт визуальную подачу и обработку звука.\n" +
             "Ниже также доступны ваши сохранённые стили. Исходники будут взяты из Materials.";
         if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: rows });
         else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: rows } });
@@ -716,8 +716,8 @@ function createTelegramBot(options = {}) {
                 });
                 const sent = await notifyRenderCompleted(projectId, result);
                 await editMessage(chatId, statusMessage.message_id, sent
-                    ? "✓ НОВЫЙ ВАРИАНТ ГОТОВ\\n\\nВидео отправлено выше. Посмотрите его и выберите действие под роликом."
-                    : "✓ НОВЫЙ ВАРИАНТ СОБРАН\\n\\nФайл слишком большой для отправки в Telegram или не удалось доставить его. Скачайте его в веб-приложении; кнопки согласования доступны в сообщении выше.");
+                    ? "✓ НОВЫЙ ВАРИАНТ ГОТОВ\n\nВидео отправлено выше. Посмотрите его и выберите действие под роликом."
+                    : "✓ НОВЫЙ ВАРИАНТ СОБРАН\n\nФайл слишком большой для отправки в Telegram или не удалось доставить его. Скачайте его в веб-приложении; кнопки согласования доступны в сообщении выше.");
             } catch (error) {
                 await editMessage(chatId, statusMessage.message_id,
                     "⚠️ НЕ УДАЛОСЬ ПЕРЕСОБРАТЬ РОЛИК\n\n" + String(error.message || "Неизвестная ошибка") +
