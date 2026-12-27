@@ -63,7 +63,7 @@ async function askGroq(model, apiKey, frames, styleInstructions = "") {
             model,
             messages: [{ role: "user", content }],
             temperature: 0.2,
-            max_completion_tokens: 1800,
+            max_completion_tokens: 700,
             response_format: { type: "json_object" },
             stream: false
         }),
