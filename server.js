@@ -17,6 +17,7 @@ const { transcribeProject, readSubtitles, buildTimelineSrt } = require("./src/se
 const { createTelegramBot } = require("./src/services/telegram-bot");
 const clientWorkspaces = require("./src/services/client-workspaces");
 const { analyzeTrainingStyle } = require("./src/services/style-analysis");
+const { interpretMontagePrompt } = require("./src/services/montage-editor");
 const renderJobs = new Map();
 
 const app = express();
@@ -92,23 +93,31 @@ async function prepareTelegramRevision(projectId, note) {
     const projectPath = path.join(PROJECTS_DIR, projectId);
     if (!fs.existsSync(path.join(projectPath, "project.json"))) throw new Error("Проект не найден.");
     const current = readSettings(projectPath);
-    const interpreted = await interpretPrompt(note, current);
+    const draftPath = path.join(projectPath, "analysis", "draft.json");
+    if (!fs.existsSync(draftPath)) throw new Error("Сначала создайте черновик ролика. После этого бот сможет управлять его таймлайном.");
+    const currentDraft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
+    const [interpreted, montage] = await Promise.all([
+        interpretPrompt(note, current),
+        interpretMontagePrompt(projectPath, note, currentDraft)
+    ]);
     const changes = describeRevisionChanges(current, interpreted.settings);
-    const limitations = changes.length
-        ? "Этот ИИ-редактор меняет титры, изображение и звук. Перестановка/обрезка фрагментов, замена исходников и сложные переходы пока не управляются этой командой — для них используйте таймлайн редактора."
-        : "В текущей версии доступны только титры, визуальные эффекты и параметры звука. Перестановка и обрезка фрагментов, замена исходников и сложные переходы пока не поддерживаются командами в чате.";
+    const allChanges = [...changes, ...(montage.changes || [])];
+    const limitations = allChanges.length
+        ? "Доступны перестановка, обрезка, удаление и замена клипов из уже загруженных в проект исходников, а также переходы fade, dissolve, wipe и slide. Новые файлы сначала загрузите в проект через веб-интерфейс."
+        : "Не удалось определить конкретную монтажную операцию. Уточните номер фрагмента, время обрезки или точное имя уже загруженного исходника.";
     const proposal = {
         projectId,
         createdAt: new Date().toISOString(),
         note: String(note).slice(0, 1500),
-        explanation: interpreted.explanation,
+        explanation: [interpreted.explanation, montage.explanation].filter(Boolean).join(" "),
         settings: interpreted.settings,
-        changes,
+        draft: montage.draft,
+        changes: allChanges,
         limitations
     };
     fs.mkdirSync(path.dirname(revisionProposalPath(projectPath)), { recursive: true });
     fs.writeFileSync(revisionProposalPath(projectPath), JSON.stringify(proposal, null, 2), "utf8");
-    return { explanation: proposal.explanation, changes, limitations };
+    return { explanation: proposal.explanation, changes: allChanges, limitations };
 }
 
 async function applyTelegramRevision(projectId, onProgress = () => {}) {
@@ -117,11 +126,14 @@ async function applyTelegramRevision(projectId, onProgress = () => {}) {
     const proposalPath = revisionProposalPath(projectPath);
     if (!fs.existsSync(proposalPath)) throw new Error("Предложение правок не найдено или уже применено. Отправьте комментарий ещё раз.");
     const proposal = JSON.parse(fs.readFileSync(proposalPath, "utf8"));
-    if (proposal.projectId !== projectId || !proposal.settings) throw new Error("Предложение правок повреждено. Запросите новый план.");
+    if (proposal.projectId !== projectId || !proposal.settings || !proposal.draft) throw new Error("Предложение правок повреждено. Запросите новый план.");
     const previous = readSettings(projectPath);
+    const draftPath = path.join(projectPath, "analysis", "draft.json");
+    const previousDraft = fs.readFileSync(draftPath, "utf8");
     saveSettings(projectPath, proposal.settings);
+    fs.writeFileSync(draftPath, JSON.stringify(proposal.draft, null, 2), "utf8");
     try {
-        onProgress({ progress: 5, message: "Применяю согласованные настройки…" });
+        onProgress({ progress: 5, message: "Применяю монтажные правки и настройки…" });
         const result = await renderProject(projectPath, projectId, progress => onProgress(progress));
         const projectFile = path.join(projectPath, "project.json");
         const project = JSON.parse(fs.readFileSync(projectFile, "utf8"));
@@ -144,6 +156,7 @@ async function applyTelegramRevision(projectId, onProgress = () => {}) {
         return result;
     } catch (error) {
         saveSettings(projectPath, previous);
+        fs.writeFileSync(draftPath, previousDraft, "utf8");
         throw error;
     }
 }
