@@ -7,7 +7,7 @@ const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./
 const DEFAULT_MODEL = "qwen/qwen3.8-27b";
 const IMAGES_PER_REQUEST = 3;
 const DEFAULT_MAX_FRAMES_PER_VIDEO = 48;
-const DEFAULT_SAMPLE_INTERVAL = 1.5;
+const DEFAULT_SAMPLE_INTERVAL = 0.33;
 
 function fileKey(filename) {
     return crypto.createHash("sha256").update(filename).digest("hex").slice(0, 20);
