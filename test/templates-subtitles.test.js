@@ -11,6 +11,9 @@ test("built-in editing templates are available", () => {
     const templates = readTemplates(os.tmpdir());
     assert.deepEqual(templates.map(item => item.id).slice(0, 4), ["clean", "cinematic", "social", "soft"]);
     assert.ok(templates.every(item => item.settings && item.settings.effects));
+    assert.deepEqual(templates.slice(0, 4).map(item => item.montage.pace), ["normal", "slow", "fast", "slow"]);
+    assert.equal(templates.find(item => item.id === "cinematic").montage.transition.name, "dissolve");
+    assert.equal(templates.find(item => item.id === "social").montage.averageShotSeconds, 2.5);
 });
 
 test("custom templates can be created, renamed, updated and deleted", () => {
