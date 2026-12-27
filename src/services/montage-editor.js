@@ -71,6 +71,8 @@ async function requestPlan(note, clips, availableFiles) {
                             filename: clip.filename,
                             start: clip.startTime,
                             end: clip.endTime,
+                            sourceStart: clip.sourceStartTime ?? clip.startTime,
+                            sourceEnd: clip.sourceEndTime ?? clip.endTime,
                             duration: Number(clip.endTime) - Number(clip.startTime),
                             transitionAfter: clip.transitionAfter || null
                         })),
@@ -135,6 +137,8 @@ async function interpretMontagePrompt(projectPath, note, draft) {
             if (!clip || !Number.isFinite(start) || !Number.isFinite(end) || start < low || end > high || end - start < 0.3) {
                 fail("Обрезка фрагмента " + (Number(operation.clip) || "?") + " выходит за границы исходного материала или слишком короткая.");
             }
+            clip.sourceStartTime = low;
+            clip.sourceEndTime = high;
             clip.startTime = Number(start.toFixed(3));
             clip.endTime = Number(end.toFixed(3));
             clip.duration = Number((end - start).toFixed(3));
