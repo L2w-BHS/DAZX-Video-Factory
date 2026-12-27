@@ -55,7 +55,21 @@ const telegramBot = createTelegramBot({
         return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
     },
     runAutomaticWorkflow,
-    learnFromRevision: (project, note) => clientWorkspaces.learnFromRevision(STORAGE_DIR, project, note)
+    learnFromRevision: (project, note) => clientWorkspaces.learnFromRevision(STORAGE_DIR, project, note),
+    onTelegramDelivery: (projectId, sent, message) => {
+        const projectPath = path.join(PROJECTS_DIR, projectId);
+        const statusPath = path.join(projectPath, "analysis", "render-status.json");
+        if (!fs.existsSync(statusPath)) return;
+        let current = {};
+        try { current = JSON.parse(fs.readFileSync(statusPath, "utf8")); } catch (_) {}
+        const updated = {
+            ...current,
+            telegramStatus: sent ? "sent" : "not_sent",
+            telegramMessage: sent ? "Видео успешно отправлено в Telegram." : String(message || "Видео не удалось отправить в Telegram.")
+        };
+        renderJobs.set(projectId, updated);
+        fs.writeFileSync(statusPath, JSON.stringify(updated, null, 2), "utf8");
+    }
 });
 
 async function runAutomaticWorkflow(projectId, update = () => {}) {
