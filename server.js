@@ -73,7 +73,12 @@ function describeRevisionChanges(before, after) {
         "effects.warmth": "Теплота изображения",
         "audio.originalVolume": "Громкость исходного звука",
         "audio.musicVolume": "Громкость фоновой музыки",
-        "audio.fadeOut": "Плавное затухание звука"
+        "audio.fadeIn": "Плавное начало звука",
+        "audio.fadeOut": "Плавное затухание звука",
+        "audio.normalize": "Выравнивание громкости",
+        "audio.noiseReduction": "Шумоподавление",
+        "audio.voiceEnhance": "Улучшение разборчивости голоса",
+        "audio.ducking": "Автоматическое приглушение музыки под голосом"
     };
     const changes = [];
     for (const section of ["captions", "effects", "audio"]) {
