@@ -94,6 +94,7 @@ function createTelegramBot(options = {}) {
     const createWorkspaceProject = options.createWorkspaceProject;
     const runAutomaticWorkflow = options.runAutomaticWorkflow;
     const learnFromRevision = options.learnFromRevision;
+    const onTelegramDelivery = options.onTelegramDelivery;
     let stopped = false;
     let offset = 0;
     let pollingPromise = null;
@@ -224,10 +225,12 @@ function createTelegramBot(options = {}) {
             .then(async result => {
                 await updateWorkflowMessage(chatId, projectId, "Монтаж готов. Отправляю видео сюда…");
                 const sent = await notifyRenderCompleted(projectId, result);
+                if (typeof onTelegramDelivery === "function") await onTelegramDelivery(projectId, sent);
                 if (!sent) await updateWorkflowMessage(chatId, projectId, "Рендер завершён, но отправка видео не удалась. Проверьте лимит Telegram и настройки бота.");
             })
             .catch(async error => {
                 logger.error("[Telegram] Ошибка автоматического монтажа:", error.message);
+                if (typeof onTelegramDelivery === "function") await onTelegramDelivery(projectId, false, error.message);
                 await updateWorkflowMessage(chatId, projectId, "❌ Не удалось завершить монтаж.\n" + String(error.message || "Неизвестная ошибка"));
             });
     }
