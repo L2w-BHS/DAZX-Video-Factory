@@ -94,9 +94,11 @@ function buildDraft(projectPath, projectId) {
     const groups = new Map();
     let shotSeconds = SHOT_SECONDS;
     let projectStyle = null;
+    let defaultMusicFilename = null;
     try {
         const project = JSON.parse(fs.readFileSync(path.join(projectPath, "project.json"), "utf8"));
         projectStyle = project.styleProfile || null;
+        defaultMusicFilename = project.defaultMusicFilename || null;
         const suggested = Number(projectStyle?.analysis?.averageShotSeconds);
         if (Number.isFinite(suggested) && suggested >= 1.5 && suggested <= 20) {
             shotSeconds = suggested;
@@ -202,6 +204,7 @@ function buildDraft(projectPath, projectId) {
         analyzedFrames: Number(source.analyzedFrames || 0),
         targetDuration: TARGET_SECONDS,
         totalDuration: Number(total.toFixed(2)),
+        musicFilename: defaultMusicFilename,
         clips: timeline,
         notes: [
             "Фрагменты распределены между исходными файлами, чтобы в ролике было больше разнообразия.",
