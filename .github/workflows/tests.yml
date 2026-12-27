@@ -32,6 +32,8 @@ jobs:
         run: |
           node --check server.js
           node --check src/services/media-analysis.js
+          node --check src/services/audio-analysis.js
+          node --check src/services/groq-usage.js
           node --check src/services/local-scene-analysis.js
           node --check src/services/draft-builder.js
           node --check src/services/prompt-editor.js
