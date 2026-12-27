@@ -5,7 +5,7 @@ const axios = require("axios");
 const TELEGRAM_API = "https://api.telegram.org";
 const PROJECT_ID_PATTERN = /^[a-f0-9-]{36}$/i;
 const MAX_VIDEO_BYTES = 49 * 1024 * 1024;
-const SPINNER = ["◐", "◓", "◑", "◒"];
+const SPINNER = ["◜", "◝", "◞", "◟", "◠", "◡", "◦", "●"];
 const BAR_SIZE = 12;
 
 let bot = null;
@@ -71,10 +71,12 @@ function formatBytes(bytes) {
     return mb >= 1024 ? (mb / 1024).toFixed(2) + " ГБ" : mb.toFixed(1) + " МБ";
 }
 
-function progressBar(value, size = BAR_SIZE) {
+function progressBar(value, size = BAR_SIZE, frame = 0) {
     const progress = Math.max(0, Math.min(100, Number(value) || 0));
     const filled = Math.round(progress / 100 * size);
-    return "▓".repeat(filled) + "░".repeat(size - filled);
+    const cells = Array.from({ length: size }, (_, index) => index < filled ? "▰" : "░");
+    if (filled < size && progress > 0) cells[Math.min(size - 1, filled)] = ["◆", "◇", "◈", "◇"][frame % 4];
+    return cells.join("");
 }
 
 function statusLabel(project, reviewStatus) {
@@ -219,8 +221,18 @@ function createTelegramBot(options = {}) {
     }
 
     async function showHome(chatId, messageId) {
-        const text = "🎬 ПАНЕЛЬ УПРАВЛЕНИЯ\n\n" +
-            "Всё готово к работе. Выберите нужный раздел:";
+        let overview = null;
+        if (typeof getWorkspaceOverview === "function") {
+            try { overview = await getWorkspaceOverview(); } catch (_) {}
+        }
+        const counts = overview && overview.counts ? overview.counts : {};
+        const text = "✦ ВИДЕОСТУДИЯ\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            "Всё готово к работе. Что будем создавать?\n\n" +
+            "▰ Материалы: " + (counts.materials ?? "—") + "\n" +
+            "▰ Стили: " + (counts.styles ?? "—") + "\n" +
+            "▰ Проекты: " + (counts.projects ?? listProjects(50).length) + "\n\n" +
+            "Выберите действие ниже.";
         if (messageId) await editMessage(chatId, messageId, text, createMainKeyboard());
         else await sendMessage(chatId, text, { reply_markup: createMainKeyboard() });
     }
@@ -391,10 +403,14 @@ function createTelegramBot(options = {}) {
     function workflowText(state) {
         const frame = SPINNER[state.frame % SPINNER.length];
         const percent = Number.isFinite(Number(state.progress)) ? Math.max(0, Math.min(100, Number(state.progress))) : null;
-        return frame + " СОЗДАЮ ВАШ РОЛИК\n\n" +
-            String(state.stage || "Подготавливаю материалы…") +
-            (percent === null ? "" : "\n\n" + progressBar(percent) + " " + Math.round(percent) + "%") +
-            "\n\nМожно не закрывать чат — я сообщу, когда видео будет готово.";
+        const stage = String(state.stage || "Подготавливаю материалы…");
+        const percentLine = percent === null ? "" :
+            "\n\n" + progressBar(percent, BAR_SIZE, state.frame) + "  " + Math.round(percent) + "%";
+        return frame + " СОБИРАЮ ВАШ РОЛИК\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            stage + percentLine +
+            "\n\n✦ Анализ  ·  Монтаж  ·  Экспорт" +
+            "\n\nОставьте чат открытым или занимайтесь своими делами — я пришлю результат сюда.";
     }
 
     async function updateWorkflowMessage(chatId, projectId, stage, progress) {
@@ -410,7 +426,7 @@ function createTelegramBot(options = {}) {
                 editMessage(state.chatId, state.messageId, workflowText(state)).catch(error =>
                     logger.error("[Telegram] Не удалось обновить анимацию:", error.message)
                 );
-            }, 1600);
+            }, 1300);
             if (typeof state.timer.unref === "function") state.timer.unref();
             return;
         }
@@ -653,8 +669,8 @@ function createTelegramBot(options = {}) {
                         continue;
                     }
                     await updateRenderStatusMessage(projectId,
-                        "◌ ЭКСПОРТ ВИДЕО\nПроект: " + projectName + "\n\n" + stage +
-                        "\n\n" + progressBar(progress) + " " + progress + "%");
+                        SPINNER[Math.floor(Date.now() / 1300) % SPINNER.length] + " ЭКСПОРТ ВИДЕО\nПроект: " + projectName + "\n\n" + stage +
+                        "\n\n" + progressBar(progress, BAR_SIZE, Math.floor(Date.now() / 1300)) + " " + progress + "%");
                 } else if (status.status === "error") {
                     if (workflowMessages.has(projectId)) {
                         finishWorkflowMessage(projectId, String(status.message || "Не удалось собрать видео"), false);
@@ -696,7 +712,8 @@ function createTelegramBot(options = {}) {
 
         const chatId = allowedChatIds.values().next().value;
         const stat = fs.statSync(outputPath);
-        const caption = "🎬 ГОТОВЫЙ РОЛИК\n" +
+        const caption = "✦ ВАШ РОЛИК ГОТОВ\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
             "Проект: " + (project.name || "Без названия") +
             "\nДлительность: " + Number(status.duration || 0).toFixed(1) + " сек." +
             "\nРазмер: " + formatBytes(stat.size) +
