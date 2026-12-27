@@ -37,7 +37,7 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
     fs.writeFileSync(path.join(analysisDir, "draft.json"), JSON.stringify({
         musicFilename: "music.wav",
         clips: [
-            { filename: "sample.mp4", startTime: 1, endTime: 3, duration: 2 },
+            { filename: "sample.mp4", startTime: 1, endTime: 3, duration: 2, transitionAfter: { name: "dissolve", duration: 0.5 } },
             { filename: "still.png", startTime: 0, endTime: 2, duration: 2, isImage: true },
             { filename: "sample.mp4", startTime: 4, endTime: 6, duration: 2 }
         ]
@@ -50,14 +50,14 @@ test("renderProject creates a playable MP4 from selected clips", async () => {
         assert.equal(result.status, "completed");
         assert.ok(fs.existsSync(outputPath));
         assert.ok(fs.statSync(outputPath).size > 1000);
-        assert.equal(result.duration, 6);
+        assert.equal(result.duration, 5.5);
         assert.ok(updates.some(update => update.progress >= 80));
         const probe = JSON.parse(execFileSync("ffprobe", [
             "-v", "error", "-show_entries", "format=duration",
             "-of", "json", outputPath
         ], { encoding: "utf8" }));
-        assert.ok(Number(probe.format.duration) >= 5.5);
-        assert.ok(Number(probe.format.duration) <= 6.5);
+        assert.ok(Number(probe.format.duration) >= 5.0);
+        assert.ok(Number(probe.format.duration) <= 6.0);
         const audioProbe = JSON.parse(execFileSync("ffprobe", [
             "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name",
             "-of", "json", outputPath
