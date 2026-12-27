@@ -391,10 +391,13 @@ function createTelegramBot(options = {}) {
         const projects = listProjects(50);
         const active = projects.filter(project => !["approved", "rejected"].includes(project.reviewStatus) &&
             ["created", "processing", "rendered", "revision_requested"].includes(project.status));
-        let quotaText = "\n\nGroq: нет сохранённых данных о лимитах.";
+        let quotaText = "\n\nGroq: снимок лимитов ещё не сохранён.";
         if (typeof getGroqUsage === "function") {
             try {
                 const quota = await getGroqUsage();
+                if (quota && !quota.available) {
+                    quotaText = "\n\nGroq: " + String(quota.message || "Данные появятся после первого обращения к API.");
+                }
                 if (quota && quota.available) {
                     const modelLines = Object.entries(quota.models || {}).map(([model, item]) =>
                         "• " + model + ": запросы сегодня " + (item.requestsRemainingToday ?? "—") +
