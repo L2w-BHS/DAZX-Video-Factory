@@ -146,6 +146,7 @@ function createTelegramBot(options = {}) {
     let pollingPromise = null;
     const awaitingRevision = new Map();
     const activeWorkflows = new Set();
+    const pendingMusicChoices = new Map();
     const workflowMessages = new Map();
     const renderStatusMessages = new Map();
 
@@ -535,7 +536,26 @@ function createTelegramBot(options = {}) {
         );
     }
 
-    async function startAutomaticWorkflow(chatId, styleId) {
+    async function showMusicPicker(chatId, styleId, messageId) {
+        const overview = typeof getWorkspaceOverview === "function" ? await getWorkspaceOverview() : null;
+        const materials = overview && Array.isArray(overview.materials) ? overview.materials : [];
+        const musicFiles = materials.filter(item => [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".opus"].includes(path.extname(item.name || "").toLowerCase())).slice(0, 10);
+        pendingMusicChoices.set(String(chatId), { styleId, musicFiles });
+        const rows = musicFiles.map((file, index) => [{
+            text: "🎵 " + String(file.name || "Аудиофайл").slice(0, 42),
+            callback_data: "workflow:music:" + index
+        }]);
+        rows.unshift([{ text: "Без фоновой музыки", callback_data: "workflow:music:none" }]);
+        rows.push([{ text: "← Назад к шаблонам", callback_data: "panel:create" }]);
+        const text = "🎧 ФОНОВАЯ МУЗЫКА\\n\\n" +
+            (musicFiles.length
+                ? "Выберите аудиофайл из Materials или продолжите без музыки. Громкость будет настроена выбранным шаблоном."
+                : "В Materials пока нет аудиофайлов. Можно продолжить без фоновой музыки или сначала отправить аудио в чат.");
+        if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: rows });
+        else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: rows } });
+    }
+
+    async function startAutomaticWorkflow(chatId, styleId, musicFilename = null) {
         if (activeWorkflows.has(String(chatId))) {
             await sendMessage(chatId, "У вас уже выполняется монтаж. Дождитесь результата — я обновляю статус автоматически.");
             return;
@@ -547,7 +567,7 @@ function createTelegramBot(options = {}) {
         activeWorkflows.add(String(chatId));
         let projectId = null;
         try {
-            const project = await createWorkspaceProject(styleId === "default" ? null : styleId);
+            const project = await createWorkspaceProject(styleId === "default" ? null : styleId, musicFilename);
             projectId = project.id;
             await updateWorkflowMessage(chatId, projectId, "Проект создан. Проверяю исходники…", 2);
             const result = await runAutomaticWorkflow(projectId, (stage, progress) =>
@@ -814,12 +834,33 @@ function createTelegramBot(options = {}) {
         if (projectMatch) return showProject(chatId, projectMatch[1], messageId);
         const styleMatch = data.match(/^panel:style:([a-f0-9-]{36})$/i);
         if (styleMatch) return showStyle(chatId, styleMatch[1], messageId);
+        const musicMatch = data.match(/^workflow:music:(none|\\d+)$/i);
+        if (musicMatch) {
+            const pending = pendingMusicChoices.get(String(chatId));
+            if (!pending) {
+                await sendMessage(chatId, "Выбор музыки устарел. Откройте создание ролика ещё раз.");
+                return;
+            }
+            const index = musicMatch[1] === "none" ? -1 : Number(musicMatch[1]);
+            const selected = index >= 0 ? pending.musicFiles[index] : null;
+            if (index >= 0 && !selected) {
+                await sendMessage(chatId, "Не удалось найти выбранную дорожку. Откройте выбор музыки ещё раз.");
+                return;
+            }
+            pendingMusicChoices.delete(String(chatId));
+            try {
+                await startAutomaticWorkflow(chatId, pending.styleId, selected ? selected.storedName : null);
+            } catch (error) {
+                await sendMessage(chatId, "Не удалось запустить создание ролика: " + String(error.message || "Неизвестная ошибка"));
+            }
+            return;
+        }
         const workflowMatch = data.match(/^workflow:run:(default|template:[a-z0-9-]+|[a-f0-9-]{36})$/i);
         if (workflowMatch) {
             try {
-                await startAutomaticWorkflow(chatId, workflowMatch[1]);
+                await showMusicPicker(chatId, workflowMatch[1], messageId);
             } catch (error) {
-                await sendMessage(chatId, "Не удалось запустить создание ролика: " + String(error.message || "Неизвестная ошибка"));
+                await sendMessage(chatId, "Не удалось открыть выбор музыки: " + String(error.message || "Неизвестная ошибка"));
             }
             return;
         }
