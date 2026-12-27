@@ -49,6 +49,9 @@ async function analyzeAudioFile(filePath, filename) {
     const peak = output.match(/max_volume:\s*(-?[\d.]+)\s*dB/i);
     const duration = output.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/);
     const durationSeconds = duration ? Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]) : null;
+    if (openSilence !== null && Number.isFinite(durationSeconds) && durationSeconds > openSilence) {
+        silence.push({ start: openSilence, end: durationSeconds, duration: Number((durationSeconds - openSilence).toFixed(2)) });
+    }
     return {
         filename,
         hasAudio: true,
