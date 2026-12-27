@@ -475,8 +475,13 @@ function createTelegramBot(options = {}) {
         }]));
         if (!rows.length) rows.push([{ text: "✨ Стандартный стиль", callback_data: "workflow:run:default" }]);
         rows.push([{ text: "← Назад", callback_data: "panel:home" }]);
+        const templateDescriptions = (templates || []).slice(0, 4).map(template =>
+            "• " + template.name + " — " + (template.description || "Сохранённый монтажный профиль") +
+            " (" + (template.montage?.averageShotSeconds || 4) + " сек./план)"
+        ).join("\n");
         const text = "🎬 ВЫБОР МОНТАЖА\n\n" +
-            "Сначала выберите готовый шаблон. Он задаёт визуальную подачу и обработку звука.\n" +
+            "Выберите готовый шаблон. Он меняет не только оформление, но и темп, длину планов, переходы и обработку звука.\n\n" +
+            templateDescriptions + "\n\n" +
             "Ниже также доступны ваши сохранённые стили. Исходники будут взяты из Materials.";
         if (messageId) await editMessage(chatId, messageId, text, { inline_keyboard: rows });
         else await sendMessage(chatId, text, { reply_markup: { inline_keyboard: rows } });
