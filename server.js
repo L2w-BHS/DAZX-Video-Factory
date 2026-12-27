@@ -182,6 +182,19 @@ const telegramBot = createTelegramBot({
     getWorkspaceOverview: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR),
     getTemplates: () => readTemplates(STORAGE_DIR),
     getGroqUsage: () => getGroqUsage(STORAGE_DIR),
+    uploadWorkspaceMedia: (buffer, originalName) => {
+        const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
+        const extension = path.extname(String(originalName || "")).toLowerCase();
+        if (!clientWorkspaces.MEDIA_EXTENSIONS.has(extension)) {
+            throw new Error("Этот формат не поддерживается. Отправьте видео, фото или аудио.");
+        }
+        const safeName = path.basename(String(originalName || "media" + extension))
+            .replace(/[<>:"/\\|?*\\x00-\\x1F]/g, "_").slice(-140);
+        const storedName = Date.now() + "-" + crypto.randomUUID() + "-" + (safeName || "media" + extension);
+        const folder = clientWorkspaces.getClientFolder(STORAGE_DIR, workspace.id, "materials");
+        fs.writeFileSync(path.join(folder, storedName), buffer);
+        return { name: safeName, size: buffer.length };
+    },
     createWorkspaceProject: styleId => {
         const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
         if (typeof styleId === "string" && styleId.startsWith("template:")) {
