@@ -6,7 +6,7 @@ const { execFile } = require("child_process");
 const { promisify } = require("util");
 const { normalizeSettings, DEFAULT_SETTINGS } = require("./prompt-editor");
 const { getClientFolder, getClient } = require("./client-workspaces");
-const { recordGroqResponse, recordGroqError } = require("./groq-usage");
+const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./groq-usage");
 
 const execFileAsync = promisify(execFile);
 const VISUAL_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".avif"]);
@@ -119,6 +119,7 @@ async function analyzeTrainingStyle(storageDir, workspaceId) {
                 image_url: { url: "data:image/jpeg;base64," + fs.readFileSync(frame.path).toString("base64") }
             });
         }
+        await waitForOutputBudget(model, 700);
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
