@@ -661,7 +661,7 @@ function createTelegramBot(options = {}) {
             await sendMessage(message.chat.id, "Файл больше 20 МБ. Для такого материала используйте веб-интерфейс рабочего пространства.");
             return;
         }
-        const notice = await sendMessage(message.chat.id, "◜ ДОБАВЛЯЮ В MATERIALS\\n\\nЗагружаю файл из Telegram…");
+        const notice = await sendMessage(message.chat.id, "◜ ДОБАВЛЯЮ В MATERIALS\n\nЗагружаю файл из Telegram…");
         try {
             const info = await call("getFile", { file_id: media.fileId });
             if (!info || !info.file_path) throw new Error("Telegram не вернул путь к файлу.");
@@ -673,13 +673,13 @@ function createTelegramBot(options = {}) {
             if (bytes.length > 20 * 1024 * 1024) throw new Error("Файл превышает лимит загрузки через Telegram — 20 МБ.");
             const saved = await uploadWorkspaceMedia(bytes, media.name);
             await editMessage(message.chat.id, notice.message_id,
-                "✓ МАТЕРИАЛ ДОБАВЛЕН\\n\\n" + String(saved.name || media.name) +
-                "\\nРазмер: " + formatBytes(saved.size || bytes.length) +
-                "\\n\\nФайл сохранён в Materials и попадёт в следующий монтаж.",
+                "✓ МАТЕРИАЛ ДОБАВЛЕН\n\n" + String(saved.name || media.name) +
+                "\nРазмер: " + formatBytes(saved.size || bytes.length) +
+                "\n\nФайл сохранён в Materials и попадёт в следующий монтаж.",
                 { inline_keyboard: [[{ text: "🎬 Создать ролик", callback_data: "panel:create" }], [{ text: "🗂 Открыть материалы", callback_data: "panel:materials" }]] });
         } catch (error) {
             await editMessage(message.chat.id, notice.message_id,
-                "⚠ НЕ УДАЛОСЬ ДОБАВИТЬ ФАЙЛ\\n\\n" + String(error.message || "Неизвестная ошибка"),
+                "⚠ НЕ УДАЛОСЬ ДОБАВИТЬ ФАЙЛ\n\n" + String(error.message || "Неизвестная ошибка"),
                 createBackKeyboard());
         }
     }
