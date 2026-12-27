@@ -129,6 +129,15 @@ async function applyTelegramRevision(projectId, onProgress = () => {}) {
         project.renderedAt = new Date().toISOString();
         project.revisionAppliedAt = project.renderedAt;
         fs.writeFileSync(projectFile, JSON.stringify(project, null, 2), "utf8");
+        const reviewPath = path.join(projectPath, "analysis", "telegram-review.json");
+        let review = { history: [] };
+        try { review = JSON.parse(fs.readFileSync(reviewPath, "utf8")); } catch (_) {}
+        review.status = "pending";
+        review.updatedAt = project.renderedAt;
+        review.revisionNote = proposal.note;
+        review.history = Array.isArray(review.history) ? review.history : [];
+        review.history.push({ action: "revision_rendered", note: proposal.note, at: project.renderedAt });
+        fs.writeFileSync(reviewPath, JSON.stringify(review, null, 2), "utf8");
         fs.rmSync(proposalPath, { force: true });
         const completed = { ...result, telegramStatus: "pending" };
         renderJobs.set(projectId, completed);
