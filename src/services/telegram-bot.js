@@ -447,7 +447,13 @@ function createTelegramBot(options = {}) {
                     (item.longSilences ? " · тишина: " + item.longSilences : "") + "\n";
             }
         }
-        const keyboard = { inline_keyboard: [[{ text: "🎬 Создать ролик", callback_data: "panel:create" }], [{ text: "← В панель управления", callback_data: "panel:home" }]] };
+        const keyboardRows = [];
+        if (selectedProject && ["rendered", "approved", "revision_requested"].includes(selectedProject.status)) {
+            keyboardRows.push([{ text: "✦ Настроить звук этого ролика", callback_data: "review:revise:" + selectedProject.id }]);
+        }
+        keyboardRows.push([{ text: "🎬 Создать ролик", callback_data: "panel:create" }]);
+        keyboardRows.push([{ text: "← В панель управления", callback_data: "panel:home" }]);
+        const keyboard = { inline_keyboard: keyboardRows };
         if (messageId) await editMessage(chatId, messageId, text, keyboard);
         else await sendMessage(chatId, text, { reply_markup: keyboard });
     }
