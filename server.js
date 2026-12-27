@@ -50,6 +50,7 @@ fs.mkdirSync(CLIENTS_DIR, { recursive: true });
 const telegramBot = createTelegramBot({
     projectsDir: PROJECTS_DIR,
     getWorkspaceStyles: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR).styles,
+    getWorkspaceOverview: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR),
     createWorkspaceProject: styleId => {
         const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
         return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
