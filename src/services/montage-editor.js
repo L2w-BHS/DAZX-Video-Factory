@@ -47,6 +47,7 @@ async function requestPlan(note, clips, availableFiles) {
         body: JSON.stringify({
             model,
             temperature: 0.1,
+            max_completion_tokens: 450,
             response_format: { type: "json_object" },
             messages: [
                 {
