@@ -299,11 +299,11 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         if (musicPath) {
             const originalChain = ["volume=" + editor.audio.originalVolume, ...sourceAudioFilters].join(",");
             const graph = [
-                "[0:a]" + originalChain + "[original]",
+                "[0:a]" + originalChain + (editor.audio.ducking ? ",asplit=2[original][voicekey]" : "[original]"),
                 "[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music]"
             ];
             if (editor.audio.ducking) {
-                graph.push("[music][original]sidechaincompress=threshold=0.035:ratio=8:attack=25:release=280[ducked]");
+                graph.push("[music][voicekey]sidechaincompress=threshold=0.035:ratio=8:attack=25:release=280[ducked]");
                 graph.push("[original][ducked]amix=inputs=2:duration=first:dropout_transition=2[mixed]");
             } else {
                 graph.push("[original][music]amix=inputs=2:duration=first:dropout_transition=2[mixed]");
