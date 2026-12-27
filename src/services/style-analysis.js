@@ -125,7 +125,7 @@ async function analyzeTrainingStyle(storageDir, workspaceId) {
                 model,
                 messages: [{ role: "user", content }],
                 temperature: 0.2,
-                max_completion_tokens: 1800,
+                max_completion_tokens: 700,
                 response_format: { type: "json_object" }
             }),
             signal: AbortSignal.timeout(90000)
