@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProjectLocally } = require("./local-scene-analysis");
-const { recordGroqResponse, recordGroqError } = require("./groq-usage");
+const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./groq-usage");
 
 const DEFAULT_MODEL = "qwen/qwen3.8-27b";
 const IMAGES_PER_REQUEST = 3;
@@ -55,6 +55,7 @@ async function askGroq(model, apiKey, frames, styleInstructions = "", storageDir
         });
     }
 
+    await waitForOutputBudget(model, 220);
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -65,7 +66,7 @@ async function askGroq(model, apiKey, frames, styleInstructions = "", storageDir
             model,
             messages: [{ role: "user", content }],
             temperature: 0.2,
-            max_completion_tokens: 700,
+            max_completion_tokens: 220,
             response_format: { type: "json_object" },
             stream: false
         }),
