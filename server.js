@@ -47,6 +47,98 @@ const CLIENTS_DIR = path.join(STORAGE_DIR, "clients");
 fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 fs.mkdirSync(CLIENTS_DIR, { recursive: true });
 
+function revisionProposalPath(projectPath) {
+    return path.join(projectPath, "analysis", "telegram-revision-proposal.json");
+}
+
+function describeRevisionChanges(before, after) {
+    const labels = {
+        "captions.enabled": "Включение / выключение надписи",
+        "captions.text": "Текст надписи",
+        "captions.fontSize": "Размер текста",
+        "captions.fontFamily": "Шрифт",
+        "captions.animation": "Анимация появления текста",
+        "captions.color": "Цвет текста",
+        "captions.outlineColor": "Цвет обводки",
+        "captions.outlineWidth": "Толщина обводки",
+        "captions.position": "Положение надписи",
+        "effects.brightness": "Яркость",
+        "effects.contrast": "Контраст",
+        "effects.saturation": "Насыщенность",
+        "effects.blur": "Размытие",
+        "effects.vignette": "Виньетка",
+        "effects.warmth": "Теплота изображения",
+        "audio.originalVolume": "Громкость исходного звука",
+        "audio.musicVolume": "Громкость фоновой музыки",
+        "audio.fadeOut": "Плавное затухание звука"
+    };
+    const changes = [];
+    for (const section of ["captions", "effects", "audio"]) {
+        for (const [key, value] of Object.entries(after[section] || {})) {
+            if (JSON.stringify(value) !== JSON.stringify(before[section] && before[section][key])) {
+                const label = labels[section + "." + key] || (section + "." + key);
+                let display = value;
+                if (typeof value === "boolean") display = value ? "да" : "нет";
+                if (typeof value === "string" && value.startsWith("#")) display = value;
+                changes.push(label + ": " + display);
+            }
+        }
+    }
+    return changes;
+}
+
+async function prepareTelegramRevision(projectId, note) {
+    if (!safeId(projectId)) throw new Error("Некорректный ID проекта.");
+    const projectPath = path.join(PROJECTS_DIR, projectId);
+    if (!fs.existsSync(path.join(projectPath, "project.json"))) throw new Error("Проект не найден.");
+    const current = readSettings(projectPath);
+    const interpreted = await interpretPrompt(note, current);
+    const changes = describeRevisionChanges(current, interpreted.settings);
+    const limitations = changes.length
+        ? "Этот ИИ-редактор меняет титры, изображение и звук. Перестановка/обрезка фрагментов, замена исходников и сложные переходы пока не управляются этой командой — для них используйте таймлайн редактора."
+        : "В текущей версии доступны только титры, визуальные эффекты и параметры звука. Перестановка и обрезка фрагментов, замена исходников и сложные переходы пока не поддерживаются командами в чате.";
+    const proposal = {
+        projectId,
+        createdAt: new Date().toISOString(),
+        note: String(note).slice(0, 1500),
+        explanation: interpreted.explanation,
+        settings: interpreted.settings,
+        changes,
+        limitations
+    };
+    fs.mkdirSync(path.dirname(revisionProposalPath(projectPath)), { recursive: true });
+    fs.writeFileSync(revisionProposalPath(projectPath), JSON.stringify(proposal, null, 2), "utf8");
+    return { explanation: proposal.explanation, changes, limitations };
+}
+
+async function applyTelegramRevision(projectId, onProgress = () => {}) {
+    if (!safeId(projectId)) throw new Error("Некорректный ID проекта.");
+    const projectPath = path.join(PROJECTS_DIR, projectId);
+    const proposalPath = revisionProposalPath(projectPath);
+    if (!fs.existsSync(proposalPath)) throw new Error("Предложение правок не найдено или уже применено. Отправьте комментарий ещё раз.");
+    const proposal = JSON.parse(fs.readFileSync(proposalPath, "utf8"));
+    if (proposal.projectId !== projectId || !proposal.settings) throw new Error("Предложение правок повреждено. Запросите новый план.");
+    const previous = readSettings(projectPath);
+    saveSettings(projectPath, proposal.settings);
+    try {
+        onProgress({ progress: 5, message: "Применяю согласованные настройки…" });
+        const result = await renderProject(projectPath, projectId, progress => onProgress(progress));
+        const projectFile = path.join(projectPath, "project.json");
+        const project = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+        project.status = "rendered";
+        project.renderedAt = new Date().toISOString();
+        project.revisionAppliedAt = project.renderedAt;
+        fs.writeFileSync(projectFile, JSON.stringify(project, null, 2), "utf8");
+        fs.rmSync(proposalPath, { force: true });
+        const completed = { ...result, telegramStatus: "pending" };
+        renderJobs.set(projectId, completed);
+        return result;
+    } catch (error) {
+        saveSettings(projectPath, previous);
+        throw error;
+    }
+}
+
 const telegramBot = createTelegramBot({
     projectsDir: PROJECTS_DIR,
     getWorkspaceStyles: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR).styles,
@@ -56,6 +148,8 @@ const telegramBot = createTelegramBot({
         return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
     },
     runAutomaticWorkflow,
+    prepareRevision: prepareTelegramRevision,
+    applyRevision: applyTelegramRevision,
     learnFromRevision: (project, note) => clientWorkspaces.learnFromRevision(STORAGE_DIR, project, note),
     onTelegramDelivery: (projectId, sent, message) => {
         const projectPath = path.join(PROJECTS_DIR, projectId);
