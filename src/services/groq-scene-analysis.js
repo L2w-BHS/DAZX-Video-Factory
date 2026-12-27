@@ -161,7 +161,7 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
         }
         video.analysisFingerprint = fingerprint;
         const maxFrames = Math.max(12, Math.min(120, Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO));
-        const interval = Math.max(0.5, Math.min(5, Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL));
+        const interval = Math.max(0.25, Math.min(5, Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL));
         const duration = Math.max(0, Number(video.duration) || Math.max(...video.scenes.map(scene => Number(scene.endTime) || 0)));
         const targetTimes = new Set();
         for (let time = 0; time < duration; time += interval) targetTimes.add(Number(time.toFixed(2)));
