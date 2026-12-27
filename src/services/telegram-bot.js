@@ -134,6 +134,7 @@ function createTelegramBot(options = {}) {
     const getWorkspaceOverview = options.getWorkspaceOverview;
     const getTemplates = options.getTemplates;
     const getGroqUsage = options.getGroqUsage;
+    const uploadWorkspaceMedia = options.uploadWorkspaceMedia;
     const createWorkspaceProject = options.createWorkspaceProject;
     const runAutomaticWorkflow = options.runAutomaticWorkflow;
     const learnFromRevision = options.learnFromRevision;
@@ -635,6 +636,54 @@ function createTelegramBot(options = {}) {
         return true;
     }
 
+    function getTelegramMedia(message) {
+        if (message.document) return { fileId: message.document.file_id, name: message.document.file_name || "document", size: message.document.file_size };
+        if (message.video) return { fileId: message.video.file_id, name: message.video.file_name || "video.mp4", size: message.video.file_size };
+        if (message.audio) return { fileId: message.audio.file_id, name: message.audio.file_name || "audio.mp3", size: message.audio.file_size };
+        if (message.voice) return { fileId: message.voice.file_id, name: "voice.ogg", size: message.voice.file_size };
+        if (message.video_note) return { fileId: message.video_note.file_id, name: "video-note.mp4", size: message.video_note.file_size };
+        if (message.animation) return { fileId: message.animation.file_id, name: message.animation.file_name || "animation.mp4", size: message.animation.file_size };
+        if (Array.isArray(message.photo) && message.photo.length) {
+            const photo = message.photo[message.photo.length - 1];
+            return { fileId: photo.file_id, name: "photo.jpg", size: photo.file_size };
+        }
+        return null;
+    }
+
+    async function handleMediaUpload(message) {
+        if (typeof uploadWorkspaceMedia !== "function") {
+            await sendMessage(message.chat.id, "Загрузка материалов через Telegram пока недоступна.");
+            return;
+        }
+        const media = getTelegramMedia(message);
+        if (!media || !media.fileId) return;
+        if (Number(media.size) > 20 * 1024 * 1024) {
+            await sendMessage(message.chat.id, "Файл больше 20 МБ. Для такого материала используйте веб-интерфейс рабочего пространства.");
+            return;
+        }
+        const notice = await sendMessage(message.chat.id, "◜ ДОБАВЛЯЮ В MATERIALS\\n\\nЗагружаю файл из Telegram…");
+        try {
+            const info = await call("getFile", { file_id: media.fileId });
+            if (!info || !info.file_path) throw new Error("Telegram не вернул путь к файлу.");
+            const response = await fetch(TELEGRAM_API + "/file/bot" + token + "/" + info.file_path, {
+                signal: AbortSignal.timeout(60000)
+            });
+            if (!response.ok) throw new Error("Не удалось скачать файл из Telegram (HTTP " + response.status + ").");
+            const bytes = Buffer.from(await response.arrayBuffer());
+            if (bytes.length > 20 * 1024 * 1024) throw new Error("Файл превышает лимит загрузки через Telegram — 20 МБ.");
+            const saved = await uploadWorkspaceMedia(bytes, media.name);
+            await editMessage(message.chat.id, notice.message_id,
+                "✓ МАТЕРИАЛ ДОБАВЛЕН\\n\\n" + String(saved.name || media.name) +
+                "\\nРазмер: " + formatBytes(saved.size || bytes.length) +
+                "\\n\\nФайл сохранён в Materials и попадёт в следующий монтаж.",
+                { inline_keyboard: [[{ text: "🎬 Создать ролик", callback_data: "panel:create" }], [{ text: "🗂 Открыть материалы", callback_data: "panel:materials" }]] });
+        } catch (error) {
+            await editMessage(message.chat.id, notice.message_id,
+                "⚠ НЕ УДАЛОСЬ ДОБАВИТЬ ФАЙЛ\\n\\n" + String(error.message || "Неизвестная ошибка"),
+                createBackKeyboard());
+        }
+    }
+
     async function handleText(message) {
         if (!message || !message.chat) return;
         const chatId = message.chat.id;
@@ -649,6 +698,7 @@ function createTelegramBot(options = {}) {
             if (!allowedChatIds.size) await showSetupInstructions(chatId);
             return;
         }
+        if (getTelegramMedia(message)) return handleMediaUpload(message);
         if (text && !text.startsWith("/") && await handleRevisionText(chatId, text)) return;
         if (text === "/cancel" || text === "/menu") {
             awaitingRevision.delete(String(chatId));
