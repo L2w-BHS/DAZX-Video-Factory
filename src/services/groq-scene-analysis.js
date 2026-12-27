@@ -108,7 +108,12 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
     const analysisPath = path.join(projectPath, "analysis", "analysis.json");
     const mediaAnalysis = JSON.parse(fs.readFileSync(analysisPath, "utf8"));
     const mediaByName = new Map((mediaAnalysis.files || []).map(item => [item.filename, item]));
+    let previousResult = null;
+    try { previousResult = JSON.parse(fs.readFileSync(path.join(projectPath, "analysis", "ai-scenes.json"), "utf8")); } catch (_) {}
+    const previousVideos = new Map((previousResult && previousResult.model === model && Array.isArray(previousResult.videos)
+        ? previousResult.videos : []).map(item => [item.filename, item]));
     let analyzedFrames = 0;
+    let reusedFrames = 0;
     let styleInstructions = "";
     try {
         const project = JSON.parse(fs.readFileSync(path.join(projectPath, "project.json"), "utf8"));
@@ -129,6 +134,31 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
         if (!media || !Array.isArray(media.frames)) continue;
 
         const frameDir = path.join(projectPath, "analysis", fileKey(video.filename));
+        const sourcePath = path.join(projectPath, "files", video.filename);
+        const sourceStat = fs.statSync(sourcePath);
+        const fingerprint = crypto.createHash("sha256")
+            .update([sourceStat.size, sourceStat.mtimeMs, model, styleInstructions].join("|"))
+            .digest("hex");
+        const cachedVideo = previousVideos.get(video.filename);
+        if (cachedVideo && cachedVideo.analysisFingerprint === fingerprint &&
+            Array.isArray(cachedVideo.scenes) && cachedVideo.scenes.length === video.scenes.length) {
+            for (let index = 0; index < video.scenes.length; index += 1) {
+                for (const key of ["description", "action", "visualQuality", "keep", "editingSuggestion", "mood", "observations"]) {
+                    if (cachedVideo.scenes[index][key] !== undefined) {
+                        video.scenes[index][key] = cachedVideo.scenes[index][key];
+                    }
+                }
+            }
+            video.analysisFingerprint = fingerprint;
+            video.analyzedFrames = Number(cachedVideo.analyzedFrames) || video.scenes.reduce((sum, scene) => sum + (Array.isArray(scene.observations) ? scene.observations.length : 0), 0);
+            video.summary = cachedVideo.summary || "Использован сохранённый анализ Groq.";
+            video.editingNotes = cachedVideo.editingNotes || [];
+            video.recommendedUse = cachedVideo.recommendedUse || "";
+            video.mode = "groq";
+            reusedFrames += video.analyzedFrames;
+            continue;
+        }
+        video.analysisFingerprint = fingerprint;
         const maxFrames = Math.max(12, Math.min(120, Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO));
         const interval = Math.max(0.5, Math.min(5, Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL));
         const duration = Math.max(0, Number(video.duration) || Math.max(...video.scenes.map(scene => Number(scene.endTime) || 0)));
@@ -198,6 +228,7 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
             }
         }
 
+        video.analyzedFrames = videoAnalyzedFrames;
         const moods = video.scenes.map(scene => scene.mood).filter(Boolean);
         if (moods.length) video.mood = [...new Set(moods)].slice(0, 4).join(", ");
         video.summary = "Groq последовательно изучил " + videoAnalyzedFrames + " кадров с временными метками; описания объединены по " + video.scenes.length + " сценам.";
@@ -214,7 +245,8 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
     result.provider = "Groq";
     result.model = model;
     result.analyzedFrames = analyzedFrames;
-    result.note = "В Groq отправлены выборочные кадры с адаптивным шагом около " + (Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL) + " сек. (лимит " + (Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO) + " кадров на видео). Исходные видео целиком не загружались.";
+    result.reusedFrames = reusedFrames;
+    result.note = "В Groq отправлены выборочные кадры с адаптивным шагом около " + (Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL) + " сек. (лимит " + (Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO) + " кадров на видео). Повторно использовано из кэша: " + reusedFrames + " кадров. Исходные видео целиком не загружались.";
     fs.writeFileSync(
         path.join(projectPath, "analysis", "ai-scenes.json"),
         JSON.stringify(result, null, 2),
