@@ -107,7 +107,7 @@ async function interpretMontagePrompt(projectPath, note, draft) {
     const availableFiles = fs.readdirSync(filesDir, { withFileTypes: true })
         .filter(item => item.isFile() && ["video", "image"].includes(getMediaType(item.name)))
         .map(item => ({ storedName: item.name, originalName: fileLabel(item.name, fileIndex), type: getMediaType(item.name) }));
-    const modelPlan = await requestPlan(note, draft.clips, availableFiles);
+    const modelPlan = await requestPlan(note, draft.clips, availableFiles, path.resolve(projectPath, "..", ".."));
     const operations = Array.isArray(modelPlan.operations) ? modelPlan.operations.slice(0, 20) : [];
     if (!operations.length) {
         return {
