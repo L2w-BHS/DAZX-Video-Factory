@@ -208,13 +208,11 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             }
             filters.push("format=yuv420p");
             const audioFilters = [
-                "volume=" + (audio && !musicPath ? editor.audio.originalVolume : 1),
                 "aresample=48000",
                 "aformat=sample_fmts=fltp:channel_layouts=stereo",
                 "apad",
                 "atrim=duration=" + duration
             ];
-            if (editor.audio.fadeOut && duration > 1) audioFilters.push("afade=t=out:st=" + Math.max(0, duration - 1).toFixed(2) + ":d=1");
             args.push(
                 "-map", "0:v:0",
                 "-map", audio ? "0:a:0" : "1:a:0",
@@ -238,7 +236,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         }
 
         onProgress({ progress: 88, message: "Соединяем фрагменты и применяем переходы…" });
-        const joinedPath = musicPath ? path.join(tempDir, "joined.mp4") : outputPath;
+        const joinedPath = path.join(tempDir, "joined.mp4");
         const hasTransitions = clips.slice(0, -1).some(clip => clip.transitionAfter && clip.transitionAfter.name);
         if (!hasTransitions) {
             const concatText = segmentPaths.map(file =>
@@ -286,18 +284,48 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             await run("ffmpeg", args);
         }
 
+        onProgress({ progress: 94, message: musicPath ? "Смешиваем голос и фоновую музыку…" : "Финальная обработка звука…" });
+        const audioFilters = [];
+        if (editor.audio.noiseReduction) audioFilters.push("afftdn=nr=12:nf=-45");
+        if (editor.audio.voiceEnhance) {
+            audioFilters.push("highpass=f=75", "equalizer=f=250:t=q:w=1:g=-2", "equalizer=f=3200:t=q:w=1:g=2", "acompressor=threshold=-18dB:ratio=2:attack=20:release=250");
+        }
+        if (editor.audio.normalize) audioFilters.push("loudnorm=I=-16:TP=-1.5:LRA=11");
+        if (editor.audio.fadeIn && renderedDuration > 0.8) audioFilters.push("afade=t=in:st=0:d=0.8");
+        if (editor.audio.fadeOut && renderedDuration > 1) audioFilters.push("afade=t=out:st=" + Math.max(0, renderedDuration - 1).toFixed(2) + ":d=1");
+
         if (musicPath) {
-            onProgress({ progress: 95, message: "Добавляем выбранную фоновую музыку…" });
+            const graph = [
+                "[0:a]volume=" + editor.audio.originalVolume + "[original]",
+                "[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music]"
+            ];
+            if (editor.audio.ducking) {
+                graph.push("[music][original]sidechaincompress=threshold=0.035:ratio=8:attack=25:release=280[ducked]");
+                graph.push("[original][ducked]amix=inputs=2:duration=first:dropout_transition=2[mixed]");
+            } else {
+                graph.push("[original][music]amix=inputs=2:duration=first:dropout_transition=2[mixed]");
+            }
+            graph.push("[mixed]" + (audioFilters.length ? audioFilters.join(",") : "anull") + "[aout]");
             await run("ffmpeg", [
                 "-hide_banner", "-loglevel", "error",
                 "-i", joinedPath,
                 "-stream_loop", "-1", "-i", musicPath,
-                "-filter_complex",
-                "[0:a]volume=" + editor.audio.originalVolume + "[original];[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]" + (editor.audio.fadeOut && renderedDuration > 1 ? ";[aout]afade=t=out:st=" + Math.max(0, renderedDuration - 1).toFixed(2) + ":d=1[aout_faded]" : ""),
-                "-map", "0:v:0", "-map", editor.audio.fadeOut && renderedDuration > 1 ? "[aout_faded]" : "[aout]",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-filter_complex", graph.join(";"),
+                "-map", "0:v:0", "-map", "[aout]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
                 "-shortest", "-movflags", "+faststart", "-y", outputPath
             ]);
+        } else if (audioFilters.length) {
+            await run("ffmpeg", [
+                "-hide_banner", "-loglevel", "error",
+                "-i", joinedPath,
+                "-map", "0:v:0", "-map", "0:a:0",
+                "-af", audioFilters.join(","),
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                "-movflags", "+faststart", "-y", outputPath
+            ]);
+        } else {
+            await fs.promises.copyFile(joinedPath, outputPath);
         }
 
         const result = {
