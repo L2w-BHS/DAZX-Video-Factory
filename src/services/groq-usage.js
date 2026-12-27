@@ -95,7 +95,7 @@ function recordGroqError(storageDir, error, model) {
 
 function getGroqUsage(storageDir) {
     const value = readJson(usageFile(storageDir), null);
-    if (!value) return { available: false, message: "Лимиты появятся после первого обращения к Groq." };
+    if (!value) return { available: false, message: "Снимок лимитов ещё не сохранён. Groq передаёт остатки в заголовках ответа на реальный запрос к модели. Запустите ИИ-анализ проекта или анализ стиля, затем снова откройте этот раздел. Проверочный запрос специально не отправляем, чтобы не расходовать лимит." };
     return {
         available: true,
         ...value,
