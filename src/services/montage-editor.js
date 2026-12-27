@@ -4,6 +4,7 @@ const { promisify } = require("util");
 const { execFile } = require("child_process");
 const execFileAsync = promisify(execFile);
 const { getMediaType } = require("./media-analysis");
+const { recordGroqResponse, recordGroqError } = require("./groq-usage");
 
 function fail(message) {
     const error = new Error(message);
@@ -33,7 +34,7 @@ function parseModelJson(raw) {
     try { return JSON.parse(clean); } catch (_) { fail("ИИ вернул некорректный план монтажа. Переформулируйте запрос."); }
 }
 
-async function requestPlan(note, clips, availableFiles) {
+async function requestPlan(note, clips, availableFiles, storageDir) {
     const apiKey = String(process.env.GROQ_API_KEY || "").trim();
     if (!apiKey) {
         const error = new Error("Для интеллектуального разбора монтажных команд нужен настроенный GROQ_API_KEY. Исходный ролик не изменён.");
@@ -85,7 +86,9 @@ async function requestPlan(note, clips, availableFiles) {
         signal: AbortSignal.timeout(45000)
     });
     const data = await response.json().catch(() => ({}));
+    if (storageDir) recordGroqResponse(storageDir, response, model, data.usage);
     if (!response.ok) {
+        if (storageDir) recordGroqError(storageDir, data.error?.message || "Groq HTTP " + response.status, model);
         const error = new Error(data.error?.message || "ИИ-монтажёр вернул HTTP " + response.status);
         error.statusCode = response.status === 429 ? 503 : 502;
         throw error;
