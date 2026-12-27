@@ -156,3 +156,30 @@ test("preserves vision-model descriptions in draft clips", t => {
     assert.equal(draft.clips[0].aiAction, "Поднимается по склону.");
     assert.equal(draft.clips[0].aiMood, "Приключение");
 });
+
+test("applies template pacing and transitions to the draft timeline", t => {
+    const projectPath = makeProject(t, [{
+        filename: "cinematic.mp4",
+        scenes: [{ startTime: 0, endTime: 12 }]
+    }], [{
+        filename: "cinematic.mp4",
+        type: "video",
+        status: "ready",
+        frames: []
+    }]);
+    fs.writeFileSync(path.join(projectPath, "project.json"), JSON.stringify({
+        styleProfile: {
+            name: "Кинематографичный",
+            analysis: {
+                pace: "slow",
+                averageShotSeconds: 6,
+                defaultTransition: { name: "dissolve", duration: 0.8 }
+            }
+        }
+    }));
+    const draft = buildDraft(projectPath, "test-project");
+    assert.equal(draft.clips.length, 2);
+    assert.equal(draft.clips[0].duration, 6);
+    assert.deepEqual(draft.clips[0].transitionAfter, { name: "dissolve", duration: 0.8 });
+    assert.equal(draft.clips[1].transitionAfter, undefined);
+});
