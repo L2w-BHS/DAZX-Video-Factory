@@ -245,7 +245,8 @@ async function analyzeProjectWithGroq(projectPath, projectId) {
     result.mode = "groq";
     result.provider = "Groq";
     result.model = model;
-    result.analyzedFrames = analyzedFrames;
+    result.newlyAnalyzedFrames = analyzedFrames;
+    result.analyzedFrames = analyzedFrames + reusedFrames;
     result.reusedFrames = reusedFrames;
     result.note = "В Groq отправлены выборочные кадры с адаптивным шагом около " + (Number(process.env.GROQ_FRAME_INTERVAL_SECONDS) || DEFAULT_SAMPLE_INTERVAL) + " сек. (лимит " + (Number(process.env.GROQ_MAX_FRAMES_PER_VIDEO) || DEFAULT_MAX_FRAMES_PER_VIDEO) + " кадров на видео). Повторно использовано из кэша: " + reusedFrames + " кадров. Исходные видео целиком не загружались.";
     fs.writeFileSync(
