@@ -511,6 +511,7 @@ function createTelegramBot(options = {}) {
         const text = String(message.text || "").trim();
         if (text === "/start" || text.startsWith("/start ")) {
             if (!isAuthorized(chatId)) return showSetupInstructions(chatId);
+            awaitingRevision.delete(String(chatId));
             await showHome(chatId);
             return;
         }
@@ -519,9 +520,12 @@ function createTelegramBot(options = {}) {
             return;
         }
         if (text && !text.startsWith("/") && await handleRevisionText(chatId, text)) return;
+        if (text === "/cancel" || text === "/menu") {
+            awaitingRevision.delete(String(chatId));
+            return showHome(chatId);
+        }
         if (text === "/help") return sendHelp(chatId);
         if (text === "/projects") return showProjects(chatId);
-        if (text === "/menu" || text === "/start") return showHome(chatId);
         if (text === "/status") return showStatus(chatId);
         if (text.startsWith("/")) await sendMessage(chatId, "Неизвестная команда. Откройте /help.");
     }
@@ -644,14 +648,22 @@ function createTelegramBot(options = {}) {
                 if (status.status === "processing") {
                     const progress = Math.max(0, Math.min(99, Number(status.progress) || 0));
                     const stage = String(status.message || "Подготавливаю видео…");
+                    if (workflowMessages.has(projectId)) {
+                        await updateWorkflowMessage(allowedChatIds.values().next().value, projectId, stage, progress);
+                        continue;
+                    }
                     await updateRenderStatusMessage(projectId,
                         "◌ ЭКСПОРТ ВИДЕО\nПроект: " + projectName + "\n\n" + stage +
                         "\n\n" + progressBar(progress) + " " + progress + "%");
                 } else if (status.status === "error") {
+                    if (workflowMessages.has(projectId)) {
+                        finishWorkflowMessage(projectId, String(status.message || "Не удалось собрать видео"), false);
+                        continue;
+                    }
                     await updateRenderStatusMessage(projectId,
                         "⚠ ОШИБКА ЭКСПОРТА\nПроект: " + projectName + "\n\n" +
                         String(status.message || "Не удалось собрать видео"));
-                } else if (status.status === "completed" && !status.telegramStatus) {
+                } else if (status.status === "completed" && !status.telegramStatus && !workflowMessages.has(projectId)) {
                     await updateRenderStatusMessage(projectId,
                         "✓ ЭКСПОРТ ЗАВЕРШЁН\nПроект: " + projectName + "\n\nПодготавливаю файл к отправке…");
                 }
