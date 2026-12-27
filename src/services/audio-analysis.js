@@ -68,13 +68,9 @@ async function analyzeAudioFile(filePath, filename) {
 
 async function analyzeAudioProject(projectPath, projectId, onProgress = () => {}) {
     const filesDir = path.join(projectPath, "files");
-    const selectionPath = path.join(projectPath, "media-selection.json");
-    let selected = null;
-    if (fs.existsSync(selectionPath)) {
-        try { selected = new Set(JSON.parse(fs.readFileSync(selectionPath, "utf8"))); } catch (_) {}
-    }
+    // Analyze every audio/video source, including music tracks that are not part of the visual timeline.
     const files = fs.readdirSync(filesDir, { withFileTypes: true })
-        .filter(item => item.isFile() && AUDIO_EXTENSIONS.has(path.extname(item.name).toLowerCase()) && (!selected || selected.has(item.name)));
+        .filter(item => item.isFile() && AUDIO_EXTENSIONS.has(path.extname(item.name).toLowerCase()));
     const results = [];
     for (let index = 0; index < files.length; index += 1) {
         const entry = files[index];
