@@ -757,7 +757,31 @@ function createTelegramBot(options = {}) {
         }
     }
 
+    async function configureBotProfile() {
+        try {
+            await call("setMyName", { name: "Видеостудия" });
+            await call("setMyDescription", {
+                description: "Автоматическое создание коротких видео. Выбирайте стиль, получайте готовый ролик и отправляйте правки прямо в чате."
+            });
+            await call("setMyShortDescription", {
+                short_description: "Создание и согласование видеороликов."
+            });
+            await call("setMyCommands", {
+                commands: [
+                    { command: "start", description: "Открыть панель управления" },
+                    { command: "projects", description: "Последние проекты" },
+                    { command: "status", description: "Состояние системы" },
+                    { command: "help", description: "Как пользоваться ботом" },
+                    { command: "cancel", description: "Отменить ввод комментария" }
+                ]
+            });
+        } catch (error) {
+            logger.error("[Telegram] Не удалось обновить профиль бота:", error.message);
+        }
+    }
+
     async function start() {
+        await configureBotProfile();
         try {
             await call("deleteWebhook", { drop_pending_updates: false });
         } catch (error) {
