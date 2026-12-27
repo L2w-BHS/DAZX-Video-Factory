@@ -27,17 +27,25 @@ function recordGroqResponse(storageDir, response, model, usage = null) {
     const previous = readJson(filename, {});
     const today = new Date().toISOString().slice(0, 10);
     const daily = previous.date === today ? previous.daily || {} : {};
+    const models = previous.date === today ? previous.models || {} : {};
     const tokens = Number(usage && usage.total_tokens);
+    const modelName = String(model || "unknown");
+    const modelSnapshot = {
+        requestsRemainingToday: number("x-ratelimit-remaining-requests") ?? models[modelName]?.requestsRemainingToday ?? null,
+        requestsLimitToday: number("x-ratelimit-limit-requests") ?? models[modelName]?.requestsLimitToday ?? null,
+        requestsReset: get("x-ratelimit-reset-requests") || models[modelName]?.requestsReset || null,
+        tokensRemainingThisMinute: number("x-ratelimit-remaining-tokens") ?? models[modelName]?.tokensRemainingThisMinute ?? null,
+        tokensLimitThisMinute: number("x-ratelimit-limit-tokens") ?? models[modelName]?.tokensLimitThisMinute ?? null,
+        tokensReset: get("x-ratelimit-reset-tokens") || models[modelName]?.tokensReset || null,
+        updatedAt: new Date().toISOString()
+    };
+    models[modelName] = modelSnapshot;
     const next = {
         date: today,
+        models,
         updatedAt: new Date().toISOString(),
-        model: String(model || "unknown"),
-        requestsRemainingToday: number("x-ratelimit-remaining-requests") ?? previous.requestsRemainingToday ?? null,
-        requestsLimitToday: number("x-ratelimit-limit-requests") ?? previous.requestsLimitToday ?? null,
-        requestsReset: get("x-ratelimit-reset-requests") || previous.requestsReset || null,
-        tokensRemainingThisMinute: number("x-ratelimit-remaining-tokens") ?? previous.tokensRemainingThisMinute ?? null,
-        tokensLimitThisMinute: number("x-ratelimit-limit-tokens") ?? previous.tokensLimitThisMinute ?? null,
-        tokensReset: get("x-ratelimit-reset-tokens") || previous.tokensReset || null,
+        model: modelName,
+        ...modelSnapshot,
         // Groq's documented response headers expose daily request quota and minute token quota,
         // but do not expose remaining daily tokens. This is only this application's observed usage.
         daily: {
