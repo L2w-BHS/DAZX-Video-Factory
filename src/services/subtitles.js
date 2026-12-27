@@ -3,6 +3,7 @@ const path = require("path");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
+const { recordGroqResponse, recordGroqError } = require("./groq-usage");
 
 const TRANSCRIPTION_MODEL = process.env.GROQ_TRANSCRIPTION_MODEL || "whisper-large-v3-turbo";
 const CHUNK_SECONDS = 480;
@@ -49,7 +50,7 @@ function buildTimelineSrt(words, clips) {
     }
     return segmentsToSrt(cues);
 }
-async function transcribeChunk(filePath, apiKey, language) {
+async function transcribeChunk(filePath, apiKey, language, storageDir) {
     const form = new FormData();
     const bytes = fs.readFileSync(filePath);
     form.append("file", new Blob([bytes], { type: "audio/mpeg" }), path.basename(filePath));
@@ -64,7 +65,9 @@ async function transcribeChunk(filePath, apiKey, language) {
         signal: AbortSignal.timeout(120000)
     });
     const data = await response.json().catch(() => ({}));
+    if (storageDir) recordGroqResponse(storageDir, response, TRANSCRIPTION_MODEL, data.usage);
     if (!response.ok) {
+        if (storageDir) recordGroqError(storageDir, data.error?.message || "Groq HTTP " + response.status, TRANSCRIPTION_MODEL);
         const error = new Error(data.error?.message || "Сервис распознавания вернул HTTP " + response.status);
         error.statusCode = response.status === 429 ? 503 : 502;
         throw error;
@@ -145,7 +148,7 @@ async function transcribeProject(projectPath, projectId, options = {}) {
             const chunks = await extractChunks(sourcePath, sourceTemp);
             for (let i = 0; i < chunks.length; i++) {
                 const chunkPath = path.join(sourceTemp, chunks[i]);
-                const words = await transcribeChunk(chunkPath, apiKey, options.language || "ru");
+                const words = await transcribeChunk(chunkPath, apiKey, options.language || "ru", path.resolve(projectPath, "..", ".."));
                 const offset = i * CHUNK_SECONDS;
                 words.forEach(word => allSegments.push({
                     filename: entry.name,
