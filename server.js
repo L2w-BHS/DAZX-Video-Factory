@@ -96,10 +96,10 @@ async function prepareTelegramRevision(projectId, note) {
     const draftPath = path.join(projectPath, "analysis", "draft.json");
     if (!fs.existsSync(draftPath)) throw new Error("Сначала создайте черновик ролика. После этого бот сможет управлять его таймлайном.");
     const currentDraft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
-    const [interpreted, montage] = await Promise.all([
-        interpretPrompt(note, current),
-        interpretMontagePrompt(projectPath, note, currentDraft)
-    ]);
+    // Run the two compact Groq calls sequentially so their requested output
+    // budgets do not stack and exceed the account's 1000 OTPM limit.
+    const interpreted = await interpretPrompt(note, current);
+    const montage = await interpretMontagePrompt(projectPath, note, currentDraft);
     const changes = describeRevisionChanges(current, interpreted.settings);
     const allChanges = [...changes, ...(montage.changes || [])];
     const limitations = allChanges.length
