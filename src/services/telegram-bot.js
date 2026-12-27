@@ -547,7 +547,7 @@ function createTelegramBot(options = {}) {
         }]);
         rows.unshift([{ text: "Без фоновой музыки", callback_data: "workflow:music:none" }]);
         rows.push([{ text: "← Назад к шаблонам", callback_data: "panel:create" }]);
-        const text = "🎧 ФОНОВАЯ МУЗЫКА\\n\\n" +
+        const text = "🎧 ФОНОВАЯ МУЗЫКА\n\n" +
             (musicFiles.length
                 ? "Выберите аудиофайл из Materials или продолжите без музыки. Громкость будет настроена выбранным шаблоном."
                 : "В Materials пока нет аудиофайлов. Можно продолжить без фоновой музыки или сначала отправить аудио в чат.");
@@ -834,7 +834,7 @@ function createTelegramBot(options = {}) {
         if (projectMatch) return showProject(chatId, projectMatch[1], messageId);
         const styleMatch = data.match(/^panel:style:([a-f0-9-]{36})$/i);
         if (styleMatch) return showStyle(chatId, styleMatch[1], messageId);
-        const musicMatch = data.match(/^workflow:music:(none|\\d+)$/i);
+        const musicMatch = data.match(/^workflow:music:(none|\d+)$/i);
         if (musicMatch) {
             const pending = pendingMusicChoices.get(String(chatId));
             if (!pending) {
