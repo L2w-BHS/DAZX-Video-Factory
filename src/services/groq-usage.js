@@ -17,7 +17,9 @@ function recordGroqResponse(storageDir, response, model, usage = null) {
         return headers[name] || headers[name.toLowerCase()] || null;
     };
     const number = name => {
-        const value = Number(get(name));
+        const raw = get(name);
+        if (raw === null || raw === undefined || String(raw).trim() === "") return null;
+        const value = Number(raw);
         return Number.isFinite(value) ? value : null;
     };
     const filename = usageFile(storageDir);
