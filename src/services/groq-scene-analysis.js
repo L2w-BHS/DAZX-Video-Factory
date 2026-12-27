@@ -2,12 +2,12 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProjectLocally } = require("./local-scene-analysis");
-const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./groq-usage");
+const { recordGroqResponse, recordGroqError, waitForOutputBudget, waitForInputBudget } = require("./groq-usage");
 
 const DEFAULT_MODEL = "qwen/qwen3.8-27b";
-const IMAGES_PER_REQUEST = 3;
-const DEFAULT_MAX_FRAMES_PER_VIDEO = 48;
-const DEFAULT_SAMPLE_INTERVAL = 0.33;
+const IMAGES_PER_REQUEST = 1;
+const DEFAULT_MAX_FRAMES_PER_VIDEO = 12;
+const DEFAULT_SAMPLE_INTERVAL = 2.5;
 
 function fileKey(filename) {
     return crypto.createHash("sha256").update(filename).digest("hex").slice(0, 20);
@@ -55,6 +55,7 @@ async function askGroq(model, apiKey, frames, styleInstructions = "", storageDir
         });
     }
 
+    await waitForInputBudget(model, 2500);
     await waitForOutputBudget(model, 220);
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
