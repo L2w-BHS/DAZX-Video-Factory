@@ -103,10 +103,18 @@ async function prepareTelegramRevision(projectId, note) {
     const draftPath = path.join(projectPath, "analysis", "draft.json");
     if (!fs.existsSync(draftPath)) throw new Error("Сначала создайте черновик ролика. После этого бот сможет управлять его таймлайном.");
     const currentDraft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
-    // Run the two compact Groq calls sequentially so their requested output
-    // budgets do not stack and exceed the account's 1000 OTPM limit.
-    const interpreted = await interpretPrompt(note, current, STORAGE_DIR);
-    const montage = await interpretMontagePrompt(projectPath, note, currentDraft);
+    // Route the request to only the relevant Groq specialist. This avoids
+    // paying for a second interpretation when the user asks only about sound or only about the timeline.
+    const montageIntent = /(фрагмент|клип|сцен|таймлайн|порядок|перестав|обреж|обрез|удал|замен|переход|dissolve|wipe|slider|секунд)/i.test(String(note));
+    const audioVisualIntent = /(звук|громк|музык|шум|голос|реч|аудио|титр|надпис|ярк|контраст|цвет|насыщ|размыт|виньет|тепл|затух|субтитр|fade.?in)/i.test(String(note));
+    const runSettings = audioVisualIntent || !montageIntent;
+    const runMontage = montageIntent || !audioVisualIntent;
+    const interpreted = runSettings
+        ? await interpretPrompt(note, current, STORAGE_DIR)
+        : { settings: current, explanation: "Настройки оформления и звука не менялись." };
+    const montage = runMontage
+        ? await interpretMontagePrompt(projectPath, note, currentDraft)
+        : { draft: currentDraft, changes: [], hasChanges: false, explanation: "Монтажная последовательность не менялась." };
     const changes = describeRevisionChanges(current, interpreted.settings);
     const allChanges = [...changes, ...(montage.changes || [])];
     const limitations = allChanges.length
