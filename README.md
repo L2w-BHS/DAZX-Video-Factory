@@ -81,6 +81,7 @@ GROQ_MODEL=qwen/qwen3.8-27b
 GROQ_TRANSCRIPTION_MODEL=whisper-large-v3-turbo
 GROQ_MAX_FRAMES_PER_VIDEO=48
 GROQ_FRAME_INTERVAL_SECONDS=1.5
+GROQ_OUTPUT_TOKENS_PER_MINUTE=850
 \`\`\`
 
 Для локального запуска оставьте ALLOWED_ORIGINS пустым. Для сайта укажите точный origin с https://. Не публикуйте API-ключ и не добавляйте .env в GitHub.
