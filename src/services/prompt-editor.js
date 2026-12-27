@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { recordGroqResponse, recordGroqError } = require("./groq-usage");
 
 const DEFAULT_SETTINGS = Object.freeze({
     version: 1,
@@ -75,7 +76,7 @@ function saveSettings(projectPath, settings) {
     return normalized;
 }
 
-async function interpretPrompt(prompt, currentSettings) {
+async function interpretPrompt(prompt, currentSettings, storageDir = null) {
     const text = String(prompt || "").trim();
     if (!text || text.length > 1000) {
         const error = new Error("Напишите команду длиной от 1 до 1000 символов.");
@@ -118,7 +119,9 @@ async function interpretPrompt(prompt, currentSettings) {
         signal: AbortSignal.timeout(45000)
     });
     const data = await response.json().catch(() => ({}));
+    if (storageDir) recordGroqResponse(storageDir, response, model, data.usage);
     if (!response.ok) {
+        if (storageDir) recordGroqError(storageDir, data.error?.message || "Groq HTTP " + response.status, model);
         const error = new Error(data.error?.message || "Сервис ИИ вернул HTTP " + response.status);
         error.statusCode = response.status === 429 ? 503 : 502;
         throw error;
