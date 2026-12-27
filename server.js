@@ -8,6 +8,8 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { analyzeProject, getMediaType } = require("./src/services/media-analysis");
+const { analyzeAudioProject } = require("./src/services/audio-analysis");
+const { getGroqUsage } = require("./src/services/groq-usage");
 const { analyzeProjectWithGroq } = require("./src/services/groq-scene-analysis");
 const { buildDraft } = require("./src/services/draft-builder");
 const { readSettings, saveSettings, normalizeSettings, interpretPrompt } = require("./src/services/prompt-editor");
@@ -165,8 +167,25 @@ const telegramBot = createTelegramBot({
     projectsDir: PROJECTS_DIR,
     getWorkspaceStyles: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR).styles,
     getWorkspaceOverview: () => clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR),
+    getTemplates: () => readTemplates(STORAGE_DIR),
+    getGroqUsage: () => getGroqUsage(STORAGE_DIR),
     createWorkspaceProject: styleId => {
         const workspace = clientWorkspaces.getOrCreateDefaultWorkspace(STORAGE_DIR);
+        if (typeof styleId === "string" && styleId.startsWith("template:")) {
+            const templateId = styleId.slice("template:".length);
+            const template = readTemplates(STORAGE_DIR).find(item => item.id === templateId);
+            if (!template) throw new Error("Выбранный шаблон не найден. Обновите список шаблонов.");
+            const project = clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId: null });
+            const projectPath = path.join(PROJECTS_DIR, project.id);
+            saveSettings(projectPath, template.settings);
+            const projectFile = path.join(projectPath, "project.json");
+            const saved = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+            saved.templateId = template.id;
+            saved.templateName = template.name;
+            saved.styleName = template.name;
+            fs.writeFileSync(projectFile, JSON.stringify(saved, null, 2), "utf8");
+            return { ...project, templateId: template.id, templateName: template.name, styleName: template.name };
+        }
         return clientWorkspaces.createProjectFromClient(STORAGE_DIR, PROJECTS_DIR, workspace.id, { styleId });
     },
     runAutomaticWorkflow,
@@ -196,6 +215,9 @@ async function runAutomaticWorkflow(projectId, update = () => {}) {
 
     update("Проверяю исходники и подготавливаю кадры…");
     await analyzeProject(projectPath, projectId);
+
+    update("Проверяю звук, тишину и уровни громкости…");
+    await analyzeAudioProject(projectPath, projectId);
 
     update(process.env.GROQ_API_KEY
         ? "ИИ изучает сцены и выбирает удачные моменты…"
