@@ -294,7 +294,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
         if (editor.audio.normalize) masterAudioFilters.push("loudnorm=I=-16:TP=-1.5:LRA=11");
         if (editor.audio.fadeIn && renderedDuration > 0.8) masterAudioFilters.push("afade=t=in:st=0:d=0.8");
         if (editor.audio.fadeOut && renderedDuration > 1) masterAudioFilters.push("afade=t=out:st=" + Math.max(0, renderedDuration - 1).toFixed(2) + ":d=1");
-        const audioFilters = [...sourceAudioFilters, ...masterAudioFilters];
+        const audioFilters = ["volume=" + editor.audio.originalVolume, ...sourceAudioFilters, ...masterAudioFilters];
 
         if (musicPath) {
             const originalChain = ["volume=" + editor.audio.originalVolume, ...sourceAudioFilters].join(",");
