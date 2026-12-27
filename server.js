@@ -118,13 +118,13 @@ async function prepareTelegramRevision(projectId, note) {
     const changes = describeRevisionChanges(current, interpreted.settings);
     const allChanges = [...changes, ...(montage.changes || [])];
     const limitations = allChanges.length
-        ? "Доступны перестановка, обрезка, удаление и замена клипов из уже загруженных в проект исходников, а также переходы fade, dissolve, wipe и slide. Новые файлы сначала загрузите в проект через веб-интерфейс."
-        : "Не удалось определить конкретную монтажную операцию. Уточните номер фрагмента, время обрезки или точное имя уже загруженного исходника.";
+        ? ""
+        : (runMontage ? montage.explanation : interpreted.explanation || "Не удалось определить конкретное изменение.");
     const proposal = {
         projectId,
         createdAt: new Date().toISOString(),
         note: String(note).slice(0, 1500),
-        explanation: montage.hasChanges ? montage.explanation : interpreted.explanation,
+        explanation: montage.hasChanges ? montage.explanation : (runSettings ? interpreted.explanation : montage.explanation),
         settings: interpreted.settings,
         draft: montage.draft,
         changes: allChanges,
