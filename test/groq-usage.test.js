@@ -28,3 +28,16 @@ test("Groq usage snapshot records daily requests and minute token headers", () =
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+
+test("missing Groq usage snapshot explains that a real API response is needed", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "groq-usage-empty-"));
+    try {
+        const usage = getGroqUsage(root);
+        assert.equal(usage.available, false);
+        assert.match(usage.message, /реальный запрос к модели/i);
+        assert.match(usage.message, /не расходовать лимит/i);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
