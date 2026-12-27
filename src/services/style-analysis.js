@@ -6,7 +6,7 @@ const { execFile } = require("child_process");
 const { promisify } = require("util");
 const { normalizeSettings, DEFAULT_SETTINGS } = require("./prompt-editor");
 const { getClientFolder, getClient } = require("./client-workspaces");
-const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./groq-usage");
+const { recordGroqResponse, recordGroqError, waitForOutputBudget, waitForInputBudget } = require("./groq-usage");
 
 const execFileAsync = promisify(execFile);
 const VISUAL_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".mpeg", ".mpg", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".avif"]);
@@ -66,7 +66,7 @@ async function analyzeTrainingStyle(storageDir, workspaceId) {
     const frames = [];
     const sources = [];
     try {
-        for (const filename of candidates.slice(0, 8)) {
+        for (const filename of candidates.slice(0, 2)) {
             const extension = path.extname(filename).toLowerCase();
             const isVideo = ![".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"].includes(extension);
             sources.push(path.basename(filename));
@@ -74,12 +74,12 @@ async function analyzeTrainingStyle(storageDir, workspaceId) {
                 const duration = await videoDuration(filename).catch(() => 0);
                 if (!duration) continue;
                 for (const fraction of [0.2, 0.5, 0.8]) {
-                    if (frames.length >= 8) break;
+                    if (frames.length >= 2) break;
                     const output = path.join(tempDir, crypto.randomUUID() + ".jpg");
                     await makeFrame(filename, output, Math.max(0, Math.min(duration - 0.1, duration * fraction))).catch(() => null);
                     if (fs.existsSync(output)) frames.push({ path: output, source: path.basename(filename), time: Math.round(duration * fraction) });
                 }
-            } else if (frames.length < 8) {
+            } else if (frames.length < 2) {
                 const output = path.join(tempDir, crypto.randomUUID() + ".jpg");
                 await makeFrame(filename, output).catch(() => null);
                 if (fs.existsSync(output)) frames.push({ path: output, source: path.basename(filename), time: null });
@@ -119,6 +119,7 @@ async function analyzeTrainingStyle(storageDir, workspaceId) {
                 image_url: { url: "data:image/jpeg;base64," + fs.readFileSync(frame.path).toString("base64") }
             });
         }
+        await waitForInputBudget(model, 5000);
         await waitForOutputBudget(model, 700);
         const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
