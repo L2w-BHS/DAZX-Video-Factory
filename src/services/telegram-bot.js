@@ -255,7 +255,7 @@ function createTelegramBot(options = {}) {
 
     async function showHelp(chatId, messageId) {
         const text = "ℹ️ КАК ПОЛЬЗОВАТЬСЯ\n\n" +
-            "1. Добавьте исходные видео, фото и музыку в папку Materials.\n" +
+            "1. Отправьте видео, фото или аудио прямо в чат — я сохраню их в Materials.\n" +
             "2. При желании загрузите примеры монтажа в Training и сохраните стиль.\n" +
             "3. Нажмите «Создать ролик» и выберите стиль.\n" +
             "4. Дождитесь готового видео прямо здесь.\n" +
@@ -380,7 +380,7 @@ function createTelegramBot(options = {}) {
             "Сохранённые стили: " + (counts.styles ?? (workspace && workspace.styles ? workspace.styles.length : 0)) + "\n" +
             "Проекты: " + (counts.projects ?? "—") + "\n\n" +
             (recent.length ? "Последние добавленные файлы:\n" + recent.join("\n") : "Папка Materials пока пуста.") +
-            "\n\nЗагрузка и анализ примеров доступны в веб-интерфейсе рабочего пространства.";
+            "\n\nОтправьте видео, фото или аудио прямо в этот чат для загрузки в Materials. Примеры монтажа и скриншоты для Training добавляются через веб-интерфейс.";
         if (messageId) await editMessage(chatId, messageId, text, createBackKeyboard());
         else await sendMessage(chatId, text, { reply_markup: createBackKeyboard() });
     }
