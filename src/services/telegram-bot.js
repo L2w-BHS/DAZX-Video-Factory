@@ -644,10 +644,10 @@ function createTelegramBot(options = {}) {
                         "━━━━━━━━━━━━━━━━━━\n" + stage +
                         (Number.isFinite(percent) ? "\n\n" + progressBar(percent, BAR_SIZE, frame) + " " + Math.round(percent) + "%" : ""));
                 });
-                await notifyRenderCompleted(projectId, result);
-                await sendMessage(chatId, "✓ Новый вариант готов. Посмотрите видео выше и одобрите его или отправьте следующую правку.", {
-                    reply_markup: createReviewKeyboard(projectId)
-                });
+                const sent = await notifyRenderCompleted(projectId, result);
+                await editMessage(chatId, statusMessage.message_id, sent
+                    ? "✓ НОВЫЙ ВАРИАНТ ГОТОВ\\n\\nВидео отправлено выше. Посмотрите его и выберите действие под роликом."
+                    : "✓ НОВЫЙ ВАРИАНТ СОБРАН\\n\\nФайл слишком большой для отправки в Telegram или не удалось доставить его. Скачайте его в веб-приложении; кнопки согласования доступны в сообщении выше.");
             } catch (error) {
                 await editMessage(chatId, statusMessage.message_id,
                     "⚠️ НЕ УДАЛОСЬ ПЕРЕСОБРАТЬ РОЛИК\n\n" + String(error.message || "Неизвестная ошибка") +
