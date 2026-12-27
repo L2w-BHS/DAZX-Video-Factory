@@ -26,14 +26,14 @@ async function analyzeAudioFile(filePath, filename) {
         "-vn", "-af", "silencedetect=noise=-35dB:d=0.6,volumedetect",
         "-f", "null", "-"
     ];
-    let stderr = "";
+    let output = "";
     try {
-        await execFileAsync("ffmpeg", args, { maxBuffer: 2 * 1024 * 1024 });
+        const result = await execFileAsync("ffmpeg", args, { maxBuffer: 2 * 1024 * 1024 });
+        output = String(result.stderr || "");
     } catch (error) {
-        stderr = String(error.stderr || error.message || "");
+        output = String(error.stderr || error.message || "");
     }
-    // ffmpeg writes analysis filters to stderr; execFile rejects on non-zero exit but carries stderr.
-    const output = stderr || "";
+    // FFmpeg writes analysis filter output to stderr on both success and failure.
     const silence = [];
     const pattern = /silence_start:\s*([\d.]+)|silence_end:\s*([\d.]+)/g;
     let match;
