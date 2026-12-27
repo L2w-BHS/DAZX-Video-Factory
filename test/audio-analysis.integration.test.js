@@ -12,7 +12,7 @@ test("audio diagnostics detect silence and measure loudness locally", async () =
     try {
         execFileSync("ffmpeg", [
             "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=1",
+            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=1.5",
             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=1",
             "-filter_complex", "[0:a][1:a][2:a]concat=n=3:v=0:a=1[a]",
