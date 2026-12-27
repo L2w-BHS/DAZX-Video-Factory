@@ -105,7 +105,7 @@ async function prepareTelegramRevision(projectId, note) {
     const currentDraft = JSON.parse(fs.readFileSync(draftPath, "utf8"));
     // Run the two compact Groq calls sequentially so their requested output
     // budgets do not stack and exceed the account's 1000 OTPM limit.
-    const interpreted = await interpretPrompt(note, current);
+    const interpreted = await interpretPrompt(note, current, STORAGE_DIR);
     const montage = await interpretMontagePrompt(projectPath, note, currentDraft);
     const changes = describeRevisionChanges(current, interpreted.settings);
     const allChanges = [...changes, ...(montage.changes || [])];
@@ -1039,7 +1039,7 @@ app.post("/api/projects/:id/editor/command", rejectWhileRendering, async (req, r
         const projectPath = path.join(PROJECTS_DIR, req.params.id);
         if (!fs.existsSync(path.join(projectPath, "project.json"))) return res.status(404).json({ error: "Проект не найден" });
         const current = readSettings(projectPath);
-        const result = await interpretPrompt(req.body && req.body.prompt, current);
+        const result = await interpretPrompt(req.body && req.body.prompt, current, STORAGE_DIR);
         res.json(result);
     } catch (error) {
         res.status(error.statusCode || 502).json({ error: error.message || "Не удалось обработать команду" });
