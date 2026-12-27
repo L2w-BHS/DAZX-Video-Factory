@@ -134,6 +134,8 @@ function createTelegramBot(options = {}) {
     const createWorkspaceProject = options.createWorkspaceProject;
     const runAutomaticWorkflow = options.runAutomaticWorkflow;
     const learnFromRevision = options.learnFromRevision;
+    const prepareRevision = options.prepareRevision;
+    const applyRevision = options.applyRevision;
     const onTelegramDelivery = options.onTelegramDelivery;
     let stopped = false;
     let offset = 0;
@@ -513,11 +515,44 @@ function createTelegramBot(options = {}) {
         const styleFeedbackSaved = typeof learnFromRevision === "function"
             ? await learnFromRevision(project, note)
             : false;
-        await sendMessage(chatId,
-            "↻ Комментарий сохранён.\n\n" + note + "\n\n" +
-            (styleFeedbackSaved
-                ? "Я добавил эту правку в выбранный стиль. Она будет учитываться при создании следующих роликов."
-                : "Комментарий сохранён в истории проекта."));
+        if (typeof prepareRevision !== "function") {
+            await sendMessage(chatId, "Комментарий сохранён, но ИИ-редактор не подключён. Проверьте настройки сервера.");
+            return true;
+        }
+        const thinking = await sendMessage(chatId, "✦ ИЗУЧАЮ ВАШУ ПРАВКУ\n\n" +
+            "«" + note.slice(0, 900) + "»\n\n" +
+            "Проверяю, какие изменения могу внести в текущий монтаж…");
+        try {
+            const proposal = await prepareRevision(projectId, note);
+            const changes = Array.isArray(proposal.changes) && proposal.changes.length
+                ? proposal.changes.map(item => "• " + item).join("\n")
+                : "• Настройки не изменены";
+            const limitations = proposal.limitations
+                ? "\n\n⚠️ Что пока недоступно:\n" + proposal.limitations
+                : "";
+            const response = "✦ ОТВЕТ ИИ-РЕДАКТОРА\n" +
+                "━━━━━━━━━━━━━━━━━━\n" +
+                String(proposal.explanation || "Подготовил вариант изменений.") +
+                "\n\nЧто будет изменено:\n" + changes +
+                limitations +
+                "\n\n" + (styleFeedbackSaved
+                    ? "Правка также сохранена как пожелание для будущих роликов.\n"
+                    : "") +
+                "Проверьте план. Видео будет пересобрано только после вашего подтверждения.";
+            await editMessage(chatId, thinking.message_id, response, {
+                inline_keyboard: [
+                    [{ text: "✦ Отправить отредактированный вариант", callback_data: "revision:apply:" + projectId }],
+                    [{ text: "↻ Уточнить правку", callback_data: "review:revise:" + projectId }],
+                    [{ text: "✕ Не применять", callback_data: "revision:cancel:" + projectId }]
+                ]
+            });
+        } catch (error) {
+            const reason = String(error.message || "Не удалось подготовить изменения.");
+            await editMessage(chatId, thinking.message_id,
+                "⚠️ НЕ УДАЛОСЬ ПОДГОТОВИТЬ ПРАВКУ\n\n" + reason +
+                "\n\nЭто не значит, что запрос плохой: возможно, функция ещё не поддерживается или ИИ временно недоступен. Попробуйте уточнить пожелание.",
+                { inline_keyboard: [[{ text: "↻ Написать другую правку", callback_data: "review:revise:" + projectId }]] });
+        }
         return true;
     }
 
@@ -593,6 +628,38 @@ function createTelegramBot(options = {}) {
             return;
         }
 
+        const applyMatch = data.match(/^revision:apply:([a-f0-9-]{36})$/i);
+        if (applyMatch) {
+            await answerCallback(query, "Запускаю пересборку…");
+            const projectId = applyMatch[1];
+            if (typeof applyRevision !== "function") return sendMessage(chatId, "Функция применения правок пока недоступна.");
+            const statusMessage = await sendMessage(chatId, "◜ ПРИМЕНЯЮ ПРАВКИ\n\nОбновляю настройки и пересобираю видео…");
+            try {
+                const result = await applyRevision(projectId, progress => {
+                    const percent = Number(progress && progress.progress);
+                    const frame = Math.floor(Date.now() / 1200);
+                    const stage = String(progress && progress.message || "Пересобираю ролик…");
+                    editMessage(chatId, statusMessage.message_id,
+                        SPINNER[frame % SPINNER.length] + " ПЕРЕСОБИРАЮ ВИДЕО\n" +
+                        "━━━━━━━━━━━━━━━━━━\n" + stage +
+                        (Number.isFinite(percent) ? "\n\n" + progressBar(percent, BAR_SIZE, frame) + " " + Math.round(percent) + "%" : ""));
+                });
+                await notifyRenderCompleted(projectId, result);
+                await sendMessage(chatId, "✓ Новый вариант готов. Посмотрите видео выше и одобрите его или отправьте следующую правку.", {
+                    reply_markup: createReviewKeyboard(projectId)
+                });
+            } catch (error) {
+                await editMessage(chatId, statusMessage.message_id,
+                    "⚠️ НЕ УДАЛОСЬ ПЕРЕСОБРАТЬ РОЛИК\n\n" + String(error.message || "Неизвестная ошибка") +
+                    "\n\nИсходный вариант не удалён. Можно изменить запрос и попробовать снова.");
+            }
+            return;
+        }
+        const cancelMatch = data.match(/^revision:cancel:([a-f0-9-]{36})$/i);
+        if (cancelMatch) {
+            await answerCallback(query, "Изменения не применены.");
+            return editMessage(chatId, query.message.message_id, "Изменения отменены. Исходный вариант ролика сохранён.", createBackKeyboard());
+        }
         const reviewMatch = data.match(/^review:(approve|revise|reject):([a-f0-9-]{36})$/i);
         if (reviewMatch) return handleReviewCallback(query, reviewMatch);
 
