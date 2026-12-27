@@ -4,7 +4,7 @@ const { promisify } = require("util");
 const { execFile } = require("child_process");
 const execFileAsync = promisify(execFile);
 const { getMediaType } = require("./media-analysis");
-const { recordGroqResponse, recordGroqError, waitForOutputBudget } = require("./groq-usage");
+const { recordGroqResponse, recordGroqError, waitForOutputBudget, waitForInputBudget } = require("./groq-usage");
 
 function fail(message) {
     const error = new Error(message);
@@ -42,6 +42,7 @@ async function requestPlan(note, clips, availableFiles, storageDir) {
         throw error;
     }
     const model = process.env.GROQ_MODEL || "qwen/qwen3.8-27b";
+    await waitForInputBudget(model, 1500);
     await waitForOutputBudget(model, 450);
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
