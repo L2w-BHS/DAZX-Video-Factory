@@ -189,7 +189,7 @@ const telegramBot = createTelegramBot({
             throw new Error("Этот формат не поддерживается. Отправьте видео, фото или аудио.");
         }
         const safeName = path.basename(String(originalName || "media" + extension))
-            .replace(/[<>:"/\\|?*\\x00-\\x1F]/g, "_").slice(-140);
+            .replace(/[<>:"/\\|?*]/g, "_").replace(/[\u0000-\u001F]/g, "_").slice(-140);
         const storedName = Date.now() + "-" + crypto.randomUUID() + "-" + (safeName || "media" + extension);
         const folder = clientWorkspaces.getClientFolder(STORAGE_DIR, workspace.id, "materials");
         fs.writeFileSync(path.join(folder, storedName), buffer);
