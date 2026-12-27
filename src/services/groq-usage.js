@@ -1,0 +1,75 @@
+const fs = require("fs");
+const path = require("path");
+
+function usageFile(storageDir) {
+    return path.join(storageDir, "groq-usage.json");
+}
+
+function readJson(filename, fallback = {}) {
+    try { return JSON.parse(fs.readFileSync(filename, "utf8")); } catch (_) { return fallback; }
+}
+
+function recordGroqResponse(storageDir, response, model, usage = null) {
+    if (!response || !response.headers) return null;
+    const headers = response.headers;
+    const get = name => {
+        if (typeof headers.get === "function") return headers.get(name);
+        return headers[name] || headers[name.toLowerCase()] || null;
+    };
+    const number = name => {
+        const value = Number(get(name));
+        return Number.isFinite(value) ? value : null;
+    };
+    const filename = usageFile(storageDir);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    const previous = readJson(filename, {});
+    const today = new Date().toISOString().slice(0, 10);
+    const daily = previous.date === today ? previous.daily || {} : {};
+    const tokens = Number(usage && usage.total_tokens);
+    const next = {
+        date: today,
+        updatedAt: new Date().toISOString(),
+        model: String(model || "unknown"),
+        requestsRemainingToday: number("x-ratelimit-remaining-requests") ?? previous.requestsRemainingToday ?? null,
+        requestsLimitToday: number("x-ratelimit-limit-requests") ?? previous.requestsLimitToday ?? null,
+        requestsReset: get("x-ratelimit-reset-requests") || previous.requestsReset || null,
+        tokensRemainingThisMinute: number("x-ratelimit-remaining-tokens") ?? previous.tokensRemainingThisMinute ?? null,
+        tokensLimitThisMinute: number("x-ratelimit-limit-tokens") ?? previous.tokensLimitThisMinute ?? null,
+        tokensReset: get("x-ratelimit-reset-tokens") || previous.tokensReset || null,
+        // Groq's documented response headers expose daily request quota and minute token quota,
+        // but do not expose remaining daily tokens. This is only this application's observed usage.
+        daily: {
+            requestsObserved: Number(daily.requestsObserved || 0) + 1,
+            tokensObserved: Number(daily.tokensObserved || 0) + (Number.isFinite(tokens) ? tokens : 0)
+        },
+        dailyTokenQuotaAvailable: false
+    };
+    fs.writeFileSync(filename, JSON.stringify(next, null, 2), "utf8");
+    return next;
+}
+
+function recordGroqError(storageDir, error, model) {
+    const filename = usageFile(storageDir);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    const previous = readJson(filename, {});
+    const next = {
+        ...previous,
+        updatedAt: new Date().toISOString(),
+        model: String(model || previous.model || "unknown"),
+        lastError: String(error && error.message || error || "Unknown error").slice(0, 500)
+    };
+    fs.writeFileSync(filename, JSON.stringify(next, null, 2), "utf8");
+    return next;
+}
+
+function getGroqUsage(storageDir) {
+    const value = readJson(usageFile(storageDir), null);
+    if (!value) return { available: false, message: "Лимиты появятся после первого обращения к Groq." };
+    return {
+        available: true,
+        ...value,
+        isStale: !value.updatedAt || Date.now() - new Date(value.updatedAt).getTime() > 15 * 60 * 1000
+    };
+}
+
+module.exports = { recordGroqResponse, recordGroqError, getGroqUsage };
