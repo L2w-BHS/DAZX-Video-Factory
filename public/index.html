@@ -30,6 +30,36 @@ h1{font-size:clamp(28px,5vw,43px);line-height:1.12;letter-spacing:-1.3px;font-we
 .modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
 @media(max-width:560px){.shell{width:calc(100% - 28px)}.hero{padding-top:42px}.project{align-items:flex-start}.open{padding:8px}.section-head{align-items:flex-start}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Premium motion layer */
+@keyframes studio-rise{from{opacity:0;transform:translateY(22px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes studio-glow{0%,100%{box-shadow:0 0 0 rgba(237,145,181,0)}50%{box-shadow:0 0 28px rgba(237,145,181,.12)}}
+@keyframes studio-shimmer{0%{background-position:180% 0}100%{background-position:-180% 0}}
+@keyframes studio-pulse{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes studio-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes studio-border{0%,100%{border-color:rgba(237,145,181,.18)}50%{border-color:rgba(237,145,181,.55)}}
+body{animation:studio-rise .65s cubic-bezier(.2,.75,.25,1) both}
+header{animation:studio-rise .55s .04s both}
+.hero{animation:studio-rise .7s .08s both}
+.panel,.project,.card,.step,.style{animation:studio-rise .65s both}
+.panel:nth-of-type(2),.project:nth-child(2),.step:nth-child(2){animation-delay:.07s}
+.panel:nth-of-type(3),.project:nth-child(3),.step:nth-child(3){animation-delay:.13s}
+.panel:nth-of-type(4),.project:nth-child(4),.step:nth-child(4){animation-delay:.19s}
+button,.btn,.button,.open,.delete{transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s,filter .22s}
+button:hover,.btn:hover,.button:hover,.open:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(237,145,181,.14)}
+button:active,.btn:active,.button:active{transform:translateY(0) scale(.98)}
+.brand-icon,.mark,.project-icon,.drop-icon{animation:studio-float 4s ease-in-out infinite}
+.connection .dot,.status{animation:studio-pulse 2.4s ease-in-out infinite}
+.drop{transition:border-color .25s,background .25s,transform .25s}
+.drop:hover{border-color:var(--pink);background:rgba(237,145,181,.045);transform:translateY(-2px)}
+.panel:hover,.project:hover,.card:hover{border-color:rgba(237,145,181,.48);box-shadow:0 12px 34px rgba(0,0,0,.16)}
+.workflow .step{position:relative;overflow:hidden}
+.workflow .step:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.035) 48%,transparent 70%);background-size:220% 100%;animation:studio-shimmer 6s linear infinite}
+.file,.style,.project{transition:transform .24s,border-color .24s,background .24s}
+.file:hover,.style:hover{transform:translateX(3px);border-color:rgba(237,145,181,.4)}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(237,145,181,.1)}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
 </style>
 </head>
 <body>
@@ -57,6 +87,14 @@ async function load(){try{const [projectResponse,statusResponse]=await Promise.a
 $("new-project").addEventListener("click",openModal);$("cancel").addEventListener("click",closeModal);$("backdrop").addEventListener("click",event=>{if(event.target===$("backdrop"))closeModal();});$("name").addEventListener("keydown",event=>{if(event.key==="Enter")createProject();if(event.key==="Escape")closeModal();});
 async function createProject(){const name=$("name").value.trim();if(!name){$("name").focus();return;}const button=$("create");button.disabled=true;button.textContent="Создаём…";try{const response=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,templateId:$("project-template").value||"clean"})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось создать проект");location.href="/project/"+encodeURIComponent(data.id);}catch(error){showNotice(error.message,true);}finally{button.disabled=false;button.textContent="Создать";}}
 loadTemplates();load();
+</script>
+<script>
+(()=>{if(!('IntersectionObserver' in window)||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+const nodes=document.querySelectorAll('.panel,.project,.card,.step,.style,.file');
+nodes.forEach((node,i)=>{node.style.opacity='0';node.style.transform='translateY(16px)';node.style.transition='opacity .55s ease,transform .55s cubic-bezier(.2,.75,.25,1)';});
+const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.style.opacity='1';entry.target.style.transform='translateY(0)';observer.unobserve(entry.target);}}),{threshold:.08});
+nodes.forEach(node=>observer.observe(node));
+})();
 </script>
 </body>
 </html>
