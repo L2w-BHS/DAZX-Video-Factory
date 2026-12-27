@@ -99,6 +99,8 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
     }
     const requestedDuration = clips.reduce((sum, clip) =>
         sum + Number(clip.endTime) - Number(clip.startTime), 0);
+    const renderedDuration = Number((requestedDuration - clips.slice(0, -1).reduce((sum, clip) =>
+        sum + (clip.transitionAfter ? Math.max(0.3, Math.min(1.2, Number(clip.transitionAfter.duration) || 0.6)) : 0), 0)).toFixed(3));
     if (requestedDuration > 120) {
         const error = new Error("Длительность ролика не должна превышать 2 минуты.");
         error.statusCode = 400;
@@ -235,17 +237,54 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             throw new Error("Не удалось подготовить ни одного фрагмента.");
         }
 
-        const concatText = segmentPaths.map(file =>
-            "file '" + file.replace(/\\/g, "/").replace(/'/g, "'\\''") + "'"
-        ).join("\n");
-        fs.writeFileSync(listPath, concatText, "utf8");
-        onProgress({ progress: 88, message: "Соединяем фрагменты в один ролик…" });
+        onProgress({ progress: 88, message: "Соединяем фрагменты и применяем переходы…" });
         const joinedPath = musicPath ? path.join(tempDir, "joined.mp4") : outputPath;
-        await run("ffmpeg", [
-            "-hide_banner", "-loglevel", "error",
-            "-f", "concat", "-safe", "0", "-i", listPath,
-            "-c", "copy", "-movflags", "+faststart", "-y", joinedPath
-        ]);
+        const hasTransitions = clips.slice(0, -1).some(clip => clip.transitionAfter && clip.transitionAfter.name);
+        if (!hasTransitions) {
+            const concatText = segmentPaths.map(file =>
+                "file '" + file.replace(/\\/g, "/").replace(/'/g, "'\\''") + "'"
+            ).join("\n");
+            fs.writeFileSync(listPath, concatText, "utf8");
+            await run("ffmpeg", [
+                "-hide_banner", "-loglevel", "error",
+                "-f", "concat", "-safe", "0", "-i", listPath,
+                "-c", "copy", "-movflags", "+faststart", "-y", joinedPath
+            ]);
+        } else {
+            const args = ["-hide_banner", "-loglevel", "error"];
+            for (const segment of segmentPaths) args.push("-i", segment);
+            const graph = [];
+            let videoLabel = "0:v";
+            let audioLabel = "0:a";
+            let elapsed = Number(clips[0].endTime) - Number(clips[0].startTime);
+            for (let index = 1; index < segmentPaths.length; index += 1) {
+                const transition = clips[index - 1].transitionAfter;
+                const outputVideo = "v" + index;
+                const outputAudio = "a" + index;
+                if (transition && transition.name) {
+                    const duration = Math.max(0.3, Math.min(1.2, Number(transition.duration) || 0.6));
+                    const name = ["fade", "dissolve", "wipeleft", "slideright", "smoothleft", "fadeblack"].includes(transition.name)
+                        ? transition.name : "dissolve";
+                    const offset = Math.max(0, elapsed - duration);
+                    graph.push("[" + videoLabel + "][" + index + ":v]xfade=transition=" + name +
+                        ":duration=" + duration.toFixed(3) + ":offset=" + offset.toFixed(3) + "[" + outputVideo + "]");
+                    graph.push("[" + audioLabel + "][" + index + ":a]acrossfade=d=" + duration.toFixed(3) +
+                        ":c1=tri:c2=tri[" + outputAudio + "]");
+                    elapsed += Number(clips[index].endTime) - Number(clips[index].startTime) - duration;
+                } else {
+                    graph.push("[" + videoLabel + "][" + index + ":v]concat=n=2:v=1:a=0[" + outputVideo + "]");
+                    graph.push("[" + audioLabel + "][" + index + ":a]concat=n=2:v=0:a=1[" + outputAudio + "]");
+                    elapsed += Number(clips[index].endTime) - Number(clips[index].startTime);
+                }
+                videoLabel = outputVideo;
+                audioLabel = outputAudio;
+            }
+            args.push("-filter_complex", graph.join(";"), "-map", "[" + videoLabel + "]", "-map", "[" + audioLabel + "]",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+                "-movflags", "+faststart", "-y", joinedPath);
+            await run("ffmpeg", args);
+        }
 
         if (musicPath) {
             onProgress({ progress: 95, message: "Добавляем выбранную фоновую музыку…" });
@@ -254,8 +293,8 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
                 "-i", joinedPath,
                 "-stream_loop", "-1", "-i", musicPath,
                 "-filter_complex",
-                "[0:a]volume=" + editor.audio.originalVolume + "[original];[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]" + (editor.audio.fadeOut && requestedDuration > 1 ? ";[aout]afade=t=out:st=" + Math.max(0, requestedDuration - 1).toFixed(2) + ":d=1[aout_faded]" : ""),
-                "-map", "0:v:0", "-map", editor.audio.fadeOut && requestedDuration > 1 ? "[aout_faded]" : "[aout]",
+                "[0:a]volume=" + editor.audio.originalVolume + "[original];[1:a]volume=" + editor.audio.musicVolume + ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[music];[original][music]amix=inputs=2:duration=first:dropout_transition=2[aout]" + (editor.audio.fadeOut && renderedDuration > 1 ? ";[aout]afade=t=out:st=" + Math.max(0, renderedDuration - 1).toFixed(2) + ":d=1[aout_faded]" : ""),
+                "-map", "0:v:0", "-map", editor.audio.fadeOut && renderedDuration > 1 ? "[aout_faded]" : "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-shortest", "-movflags", "+faststart", "-y", outputPath
             ]);
@@ -270,7 +309,7 @@ async function renderProject(projectPath, projectId, onProgress = () => {}) {
             url: "/api/projects/" + projectId + "/rendered",
             size: fs.statSync(outputPath).size,
             completedAt: new Date().toISOString(),
-            duration: Number(clips.reduce((sum, clip) => sum + Number(clip.endTime) - Number(clip.startTime), 0).toFixed(2))
+            duration: Number(renderedDuration.toFixed(2))
         };
         writeStatus(path.join(analysisDir, "render-status.json"), result);
         onProgress(result);
